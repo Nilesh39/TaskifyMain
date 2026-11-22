@@ -1,69 +1,190 @@
-import Image from "next/image";
+import { createClient } from '@/lib/supabase/server'
+import { AppShell } from '@/components/shell/AppShell'
+import { Database } from '@/types/database.types'
 
-export default function Home() {
+type Profile = Database['public']['Tables']['profiles']['Row']
+type Task = Database['public']['Tables']['tasks']['Row']
+type DailyStat = Database['public']['Tables']['daily_stats']['Row']
+type InventoryItem = Database['public']['Tables']['inventory']['Row']
+type ActiveSession = Database['public']['Tables']['active_sessions']['Row']
+type LedgerEntry = Database['public']['Tables']['wallet_ledger']['Row']
+
+export const dynamic = 'force-dynamic'
+
+export default async function HomePage() {
+  const supabase = await createClient()
+
+  let user = null
+  let profile: Profile | null = null
+  let tasks: Task[] = []
+  let dailyStats: DailyStat[] = []
+  let inventory: InventoryItem[] = []
+  let activeSession: ActiveSession | null = null
+  let ledger: LedgerEntry[] = []
+
+  try {
+    const {
+      data: { user: authUser },
+    } = await supabase.auth.getUser()
+    user = authUser
+
+    if (user) {
+      // 1. Fetch Profile
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single()
+      profile = profileData
+
+      // 2. Fetch Tasks
+      const { data: tasksData } = await supabase
+        .from('tasks')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+      tasks = tasksData || []
+
+      // 3. Fetch Daily Stats
+      const { data: statsData } = await supabase
+        .from('daily_stats')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('stat_date', { ascending: false })
+      dailyStats = statsData || []
+
+      // 4. Fetch Inventory
+      const { data: invData } = await supabase
+        .from('inventory')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+      inventory = invData || []
+
+      // 5. Fetch Active Sessions
+      const { data: sessionData } = await supabase
+        .from('active_sessions')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('status', 'running')
+        .order('created_at', { ascending: false })
+        .limit(1)
+      activeSession = sessionData && sessionData.length > 0 ? sessionData[0] : null
+
+      // 6. Fetch Wallet Ledger
+      const { data: ledgerData } = await supabase
+        .from('wallet_ledger')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+      ledger = ledgerData || []
+    }
+  } catch (err) {
+    console.warn('Supabase fetch notice (using defaults if uninitialized):', err)
+  }
+
+  // If in local development or demo without populated tables, provide initial demo seed
+  const todayStr = new Date().toISOString().split('T')[0]
+  if (!profile) {
+    profile = {
+      id: user?.id || 'demo-player-001',
+      wallet_balance: 65,
+      lifetime_points: 145,
+      level: 'Beginner',
+      last_bonus_date: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+  }
+
+  if (tasks.length === 0) {
+    tasks = [
+      {
+        id: 't-1',
+        user_id: profile.id,
+        title: 'Complete System Architecture Review',
+        points: 20,
+        scheduled_date: todayStr,
+        start_time: '09:00:00',
+        end_time: '10:30:00',
+        status: 'completed',
+        completed_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 't-2',
+        user_id: profile.id,
+        title: 'Deep Work: Implement Anti-Cheat RLS Policies',
+        points: 20,
+        scheduled_date: todayStr,
+        start_time: '11:00:00',
+        end_time: '12:30:00',
+        status: 'active',
+        completed_at: null,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 't-3',
+        user_id: profile.id,
+        title: 'Code Review & Security Audit Test Cases',
+        points: 15,
+        scheduled_date: todayStr,
+        start_time: '14:00:00',
+        end_time: '15:00:00',
+        status: 'active',
+        completed_at: null,
+        created_at: new Date().toISOString(),
+      },
+    ]
+  }
+
+  if (dailyStats.length === 0) {
+    dailyStats = [
+      {
+        user_id: profile.id,
+        stat_date: todayStr,
+        points_earned: 20,
+        target_met: false,
+      },
+    ]
+  }
+
+  if (inventory.length === 0) {
+    inventory = [
+      {
+        id: 'inv-1',
+        user_id: profile.id,
+        minutes: 30,
+        points_paid: 20,
+        status: 'available',
+        created_at: new Date().toISOString(),
+      },
+    ]
+  }
+
+  if (ledger.length === 0) {
+    ledger = [
+      {
+        id: 'led-1',
+        user_id: profile.id,
+        type: 'task_completion',
+        amount: 20,
+        balance_after: 65,
+        note: 'Completed task: Complete System Architecture Review',
+        created_at: new Date().toISOString(),
+      },
+    ]
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+    <AppShell
+      initialProfile={profile}
+      initialTasks={tasks}
+      initialDailyStats={dailyStats}
+      initialInventory={inventory}
+      initialActiveSession={activeSession}
+      initialLedger={ledger}
+      userEmail={user?.email || 'player@taskify.gg'}
+    />
+  )
 }
