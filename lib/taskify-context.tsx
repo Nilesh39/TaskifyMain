@@ -1,0 +1,655 @@
+'use client'
+
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  ReactNode,
+} from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { Database } from '@/types/database.types'
+
+type Profile = Database['public']['Tables']['profiles']['Row']
+type Task = Database['public']['Tables']['tasks']['Row']
+type DailyStat = Database['public']['Tables']['daily_stats']['Row']
+type InventoryItem = Database['public']['Tables']['inventory']['Row']
+type ActiveSession = Database['public']['Tables']['active_sessions']['Row']
+type LedgerEntry = Database['public']['Tables']['wallet_ledger']['Row']
+
+export interface Toast {
+  id: string
+  title: string
+  message: string
+  type: 'success' | 'warning' | 'error' | 'info'
+}
+
+export function getLocalTodayDateString(): string {
+  const d = new Date()
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+interface TaskifyContextType {
+  profile: Profile | null
+  tasks: Task[]
+  dailyStats: DailyStat[]
+  todayStats: DailyStat | null
+  inventory: InventoryItem[]
+  activeSession: ActiveSession | null
+  remainingSeconds: number
+  isSessionRunning: boolean
+  ledger: LedgerEntry[]
+  userEmail?: string
+  toasts: Toast[]
+  notificationsEnabled: boolean
+  toggleNotifications: () => Promise<boolean>
+  addToast: (toast: Omit<Toast, 'id'>) => void
+  removeToast: (id: string) => void
+  refreshData: () => Promise<void>
+  createTask: (data: {
+    title: string
+    points: number
+    scheduled_date: string
+    start_time?: string | null
+    end_time?: string | null
+  }) => Promise<void>
+  completeTask: (taskId: string) => Promise<void>
+  updateTask: (
+    taskId: string,
+    data: {
+      title?: string
+      points?: number
+      scheduled_date?: string
+      start_time?: string | null
+      end_time?: string | null
+      status?: 'active' | 'completed'
+    }
+  ) => Promise<void>
+  deleteTask: (taskId: string) => Promise<void>
+  unlockReward: (minutes: number, mode: 'instant' | 'inventory') => Promise<void>
+  useInventory: (inventoryId: string) => Promise<void>
+  topUpSession: (sessionId: string, extraMinutes: number) => Promise<void>
+  cancelSession: (sessionId: string) => Promise<{ refundPoints: number }>
+  claimDailyBonus: () => Promise<void>
+}
+
+const TaskifyContext = createContext<TaskifyContextType | undefined>(undefined)
+
+export function useTaskify() {
+  const context = useContext(TaskifyContext)
+  if (!context) {
+    throw new Error('useTaskify must be used within a TaskifyProvider')
+  }
+  return context
+}
+
+interface TaskifyProviderProps {
+  children: ReactNode
+  initialProfile?: Profile | null
+  initialTasks?: Task[]
+  initialDailyStats?: DailyStat[]
+  initialInventory?: InventoryItem[]
+  initialActiveSession?: ActiveSession | null
+  initialLedger?: LedgerEntry[]
+  userEmail?: string
+}
+
+export function TaskifyProvider({
+  children,
+  initialProfile = null,
+  initialTasks = [],
+  initialDailyStats = [],
+  initialInventory = [],
+  initialActiveSession = null,
+  initialLedger = [],
+  userEmail,
+}: TaskifyProviderProps) {
+  const supabase = createClient()
+
+  const [profile, setProfile] = useState<Profile | null>(initialProfile)
+  const [tasks, setTasks] = useState<Task[]>(initialTasks)
+  const [dailyStats, setDailyStats] = useState<DailyStat[]>(initialDailyStats)
+  const [inventory, setInventory] = useState<InventoryItem[]>(initialInventory)
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(initialActiveSession)
+  const [ledger, setLedger] = useState<LedgerEntry[]>(initialLedger)
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | undefined>(userEmail)
+
+  // Timer state
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(false)
+
+  // Server time offset tracking
+  const serverOffsetMsRef = useRef<number>(0)
+  const notifiedTasksRef = useRef<Set<string>>(new Set())
+
+  const addToast = useCallback((toast: Omit<Toast, 'id'>) => {
+    const id = Math.random().toString(36).substring(2, 9)
+    const newToast: Toast = { ...toast, id }
+    setToasts((prev) => [...prev, newToast])
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id))
+    }, 4500)
+  }, [])
+
+  const removeToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id))
+  }, [])
+
+  // Sync session and server time
+  const syncActiveSession = useCallback(async () => {
+    try {
+      const res = await fetch('/api/sessions/active', { cache: 'no-store' })
+      if (!res.ok) return
+      const data = await res.json()
+
+      if (data.session && data.session.status === 'running') {
+        setActiveSession(data.session)
+        const serverNow = new Date(data.server_now).getTime()
+        const clientNow = Date.now()
+        serverOffsetMsRef.current = serverNow - clientNow
+
+        const endsAtMs = new Date(data.session.ends_at).getTime()
+        const diffSecs = Math.max(0, Math.floor((endsAtMs - serverNow) / 1000))
+        setRemainingSeconds(diffSecs)
+      } else {
+        if (activeSession) {
+          addToast({
+            title: 'Session Concluded',
+            message: 'Your active session has concluded.',
+            type: 'info',
+          })
+        }
+        setActiveSession(null)
+        setRemainingSeconds(0)
+      }
+    } catch (err) {
+      console.warn('Session sync error:', err)
+    }
+  }, [activeSession, addToast])
+
+  // Full data refresh
+  const refreshData = useCallback(async () => {
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      if (!user) return
+      setCurrentUserEmail(user.email)
+
+      // 1. Profile
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single()
+      if (profileData) setProfile(profileData)
+
+      // 2. Tasks
+      const { data: tasksData } = await supabase
+        .from('tasks')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('scheduled_date', { ascending: true })
+        .order('created_at', { ascending: false })
+      if (tasksData) setTasks(tasksData)
+
+      // 3. Daily Stats
+      const { data: statsData } = await supabase
+        .from('daily_stats')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('stat_date', { ascending: false })
+      if (statsData) setDailyStats(statsData)
+
+      // 4. Inventory
+      const { data: invData } = await supabase
+        .from('inventory')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+      if (invData) setInventory(invData)
+
+      // 5. Ledger
+      const { data: ledgerData } = await supabase
+        .from('wallet_ledger')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+      if (ledgerData) setLedger(ledgerData)
+
+      // 6. Active Session
+      await syncActiveSession()
+    } catch (e) {
+      console.warn('Background sync notice:', e)
+    }
+  }, [supabase, syncActiveSession])
+
+  // Initial load
+  useEffect(() => {
+    refreshData()
+  }, [refreshData])
+
+  // Strict anti-cheat timer loop:
+  // Derived strictly from ends_at - (Date.now() + serverOffsetMs)
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'running') {
+      setRemainingSeconds(0)
+      return
+    }
+
+    const interval = setInterval(() => {
+      const endsAtMs = new Date(activeSession.ends_at).getTime()
+      const currentServerTime = Date.now() + serverOffsetMsRef.current
+      const diffSecs = Math.max(0, Math.floor((endsAtMs - currentServerTime) / 1000))
+
+      setRemainingSeconds(diffSecs)
+
+      if (diffSecs <= 0) {
+        syncActiveSession()
+      }
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [activeSession, syncActiveSession])
+
+  // Visibility and focus listeners to re-sync with server clock
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncActiveSession()
+        refreshData()
+      }
+    }
+
+    const handleFocus = () => {
+      syncActiveSession()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('focus', handleFocus)
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('focus', handleFocus)
+    }
+  }, [syncActiveSession, refreshData])
+
+  // Web Notifications Permission & Local Reminder Scheduler
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotificationsEnabled(Notification.permission === 'granted')
+    }
+  }, [])
+
+  const toggleNotifications = async (): Promise<boolean> => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      addToast({
+        title: 'Notifications Unsupported',
+        message: 'Your browser does not support the Web Notification API.',
+        type: 'warning',
+      })
+      return false
+    }
+
+    if (Notification.permission === 'granted') {
+      addToast({
+        title: 'Notifications Active',
+        message: 'Web notifications are already enabled for Taskify.',
+        type: 'info',
+      })
+      setNotificationsEnabled(true)
+      return true
+    }
+
+    try {
+      const permission = await Notification.requestPermission()
+      const granted = permission === 'granted'
+      setNotificationsEnabled(granted)
+      if (granted) {
+        addToast({
+          title: 'Reminders Activated',
+          message: 'Taskify will notify you when scheduled quests start or conclude.',
+          type: 'success',
+        })
+      } else {
+        addToast({
+          title: 'Permission Denied',
+          message: 'Notifications were blocked. In-app toasts will be used instead.',
+          type: 'warning',
+        })
+      }
+      return granted
+    } catch {
+      return false
+    }
+  }
+
+  // Schedule task reminders based on local start_time & end_time
+  useEffect(() => {
+    const todayStr = getLocalTodayDateString()
+    const todayActiveTasks = tasks.filter(
+      (t) => t.scheduled_date === todayStr && t.status === 'active'
+    )
+
+    const checkInterval = setInterval(() => {
+      const now = new Date()
+      const currentHours = String(now.getHours()).padStart(2, '0')
+      const currentMinutes = String(now.getMinutes()).padStart(2, '0')
+      const currentTimeStr = `${currentHours}:${currentMinutes}`
+
+      todayActiveTasks.forEach((task) => {
+        if (!task.start_time) return
+        const startTimeStr = task.start_time.slice(0, 5)
+
+        const notificationKey = `start_${task.id}_${startTimeStr}`
+        if (currentTimeStr === startTimeStr && !notifiedTasksRef.current.has(notificationKey)) {
+          notifiedTasksRef.current.add(notificationKey)
+
+          const title = `Quest Starting: ${task.title}`
+          const body = `Scheduled for ${startTimeStr}. Complete it to earn +${task.points} pts!`
+
+          if (notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification(title, {
+                body,
+                icon: '/favicon.ico',
+              })
+            } catch {
+              addToast({ title, message: body, type: 'info' })
+            }
+          } else {
+            addToast({ title, message: body, type: 'info' })
+          }
+        }
+      })
+    }, 20000)
+
+    return () => clearInterval(checkInterval)
+  }, [tasks, notificationsEnabled, addToast])
+
+  // 1. Task Operations
+  const createTask = async (data: {
+    title: string
+    points: number
+    scheduled_date: string
+    start_time?: string | null
+    end_time?: string | null
+  }) => {
+    const res = await fetch('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to create task')
+    }
+
+    if (json.bonus_awarded) {
+      addToast({
+        title: '🎉 Daily Planning Bonus Awarded!',
+        message: `+${json.bonus_points} pts credited for scheduling 5+ quests today!`,
+        type: 'success',
+      })
+    } else {
+      addToast({
+        title: 'Quest Created',
+        message: `"${data.title}" scheduled for ${data.scheduled_date}.`,
+        type: 'success',
+      })
+    }
+
+    await refreshData()
+  }
+
+  const completeTask = async (taskId: string) => {
+    // Optimistic UI update
+    const targetTask = tasks.find((t) => t.id === taskId)
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId ? { ...t, status: 'completed', completed_at: new Date().toISOString() } : t
+      )
+    )
+
+    if (targetTask && profile) {
+      setProfile({
+        ...profile,
+        wallet_balance: profile.wallet_balance + targetTask.points,
+        lifetime_points: profile.lifetime_points + targetTask.points,
+      })
+    }
+
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      })
+
+      const json = await res.json()
+      if (!res.ok) {
+        throw new Error(json.error || 'Failed to complete task')
+      }
+
+      addToast({
+        title: 'Quest Completed! 🎉',
+        message: `+${json.points_awarded} pts verified and credited to your wallet.`,
+        type: 'success',
+      })
+
+      await refreshData()
+    } catch (err: unknown) {
+      await refreshData()
+      const message = err instanceof Error ? err.message : 'Error completing quest'
+      addToast({ title: 'Completion Failed', message, type: 'error' })
+      throw err
+    }
+  }
+
+  const updateTask = async (
+    taskId: string,
+    data: {
+      title?: string
+      points?: number
+      scheduled_date?: string
+      start_time?: string | null
+      end_time?: string | null
+      status?: 'active' | 'completed'
+    }
+  ) => {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to update task')
+    }
+
+    addToast({
+      title: 'Quest Updated',
+      message: 'Changes saved successfully.',
+      type: 'success',
+    })
+
+    await refreshData()
+  }
+
+  const deleteTask = async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: 'DELETE',
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to delete task')
+    }
+
+    if (json.was_completed) {
+      addToast({
+        title: 'Quest Deleted & Points Reversed',
+        message: `Reversed ${json.points_reversed} points from wallet and daily stats.`,
+        type: 'warning',
+      })
+    } else {
+      addToast({
+        title: 'Quest Deleted',
+        message: 'Quest removed from schedule.',
+        type: 'info',
+      })
+    }
+
+    await refreshData()
+  }
+
+  // 2. Rewards & Session Operations
+  const unlockReward = async (minutes: number, mode: 'instant' | 'inventory') => {
+    const res = await fetch('/api/rewards/unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minutes, mode }),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to unlock reward')
+    }
+
+    addToast({
+      title: mode === 'instant' ? 'Session Started Live' : 'Voucher Saved to Inventory',
+      message: `Unlocked ${minutes} mins session. Deducted ${json.points_paid} pts.`,
+      type: 'success',
+    })
+
+    await refreshData()
+  }
+
+  const useInventory = async (inventoryId: string) => {
+    const res = await fetch(`/api/inventory/${inventoryId}/use`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to activate voucher')
+    }
+
+    addToast({
+      title: 'Voucher Activated',
+      message: `Running session started for ${json.total_minutes} mins!`,
+      type: 'success',
+    })
+
+    await refreshData()
+  }
+
+  const topUpSession = async (sessionId: string, extraMinutes: number) => {
+    const res = await fetch('/api/sessions/top-up', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, extraMinutes }),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to top up session')
+    }
+
+    addToast({
+      title: 'Session Extended',
+      message: `Added +${extraMinutes} mins. New total: ${json.total_minutes} mins.`,
+      type: 'success',
+    })
+
+    await refreshData()
+  }
+
+  const cancelSession = async (sessionId: string) => {
+    const res = await fetch('/api/sessions/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to cancel session')
+    }
+
+    addToast({
+      title: 'Session Cancelled',
+      message: `Smart refund: ${json.refund_points} pts credited back to your wallet.`,
+      type: 'warning',
+    })
+
+    await refreshData()
+    return { refundPoints: json.refund_points }
+  }
+
+  const claimDailyBonus = async () => {
+    const res = await fetch('/api/daily-bonus', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to claim daily bonus')
+    }
+
+    addToast({
+      title: 'Daily Streak Claimed',
+      message: `+${json.points_awarded} streak bonus points credited!`,
+      type: 'success',
+    })
+
+    await refreshData()
+  }
+
+  // Today's Stats
+  const todayStr = getLocalTodayDateString()
+  const todayStats = dailyStats.find((s) => s.stat_date === todayStr) || null
+
+  return (
+    <TaskifyContext.Provider
+      value={{
+        profile,
+        tasks,
+        dailyStats,
+        todayStats,
+        inventory,
+        activeSession,
+        remainingSeconds,
+        isSessionRunning: Boolean(activeSession && activeSession.status === 'running'),
+        ledger,
+        userEmail: currentUserEmail,
+        toasts,
+        notificationsEnabled,
+        toggleNotifications,
+        addToast,
+        removeToast,
+        refreshData,
+        createTask,
+        completeTask,
+        updateTask,
+        deleteTask,
+        unlockReward,
+        useInventory,
+        topUpSession,
+        cancelSession,
+        claimDailyBonus,
+      }}
+    >
+      {children}
+    </TaskifyContext.Provider>
+  )
+}

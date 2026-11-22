@@ -1,6 +1,8 @@
 'use client'
 
 import React, { useState } from 'react'
+import { Database } from '@/types/database.types'
+import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
 import { 
   Trophy, 
   Flame, 
@@ -13,365 +15,390 @@ import {
   Gift, 
   Calendar,
   AlertCircle,
-  Trash2
+  Trash2,
+  Edit2,
+  Coins,
+  Check,
+  Zap,
+  Target
 } from 'lucide-react'
-import { Database } from '@/types/database.types'
+import { TaskModal } from '@/components/modals/TaskModal'
+import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
 
-type Profile = Database['public']['Tables']['profiles']['Row']
 type Task = Database['public']['Tables']['tasks']['Row']
-type DailyStat = Database['public']['Tables']['daily_stats']['Row']
 
-interface HomeViewProps {
-  profile: Profile | null
-  tasks: Task[]
-  dailyStats: DailyStat | null
-  onTaskComplete: (taskId: string) => Promise<void>
-  onTaskDelete: (taskId: string) => Promise<void>
-  onClaimBonus: () => Promise<void>
-  onOpenCreateTask: () => void
-  loading?: boolean
-}
+export function HomeView() {
+  const {
+    profile,
+    tasks,
+    todayStats,
+    completeTask,
+    deleteTask,
+    claimDailyBonus,
+  } = useTaskify()
 
-export function HomeView({
-  profile,
-  tasks,
-  dailyStats,
-  onTaskComplete,
-  onTaskDelete,
-  onClaimBonus,
-  onOpenCreateTask,
-  loading = false,
-}: HomeViewProps) {
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
+  const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
+  const [taskToDelete, setTaskToDelete] = useState<Task | null>(null)
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null)
-  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null)
   const [claimingBonus, setClaimingBonus] = useState(false)
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
 
-  const pointsToday = dailyStats?.points_earned ?? 0
-  const targetMet = dailyStats?.target_met ?? (pointsToday >= 40)
-  const targetPercent = Math.min(100, Math.round((pointsToday / 40) * 100))
+  const localToday = getLocalTodayDateString()
 
-  const todayStr = new Date().toISOString().split('T')[0]
-  const todayTasks = tasks.filter((t) => t.scheduled_date === todayStr || t.status === 'active')
-  const completedToday = tasks.filter((t) => t.status === 'completed')
+  // Filter tasks strictly for today's local date
+  const todayTasks = tasks.filter((t) => t.scheduled_date === localToday)
+  const activeTodayTasks = todayTasks.filter((t) => t.status === 'active')
+  const completedTodayTasks = todayTasks.filter((t) => t.status === 'completed')
 
-  const bonusClaimedToday = profile?.last_bonus_date === todayStr
-  const scheduledTodayCount = tasks.filter((t) => t.scheduled_date === todayStr).length
+  // Energy bar logic (40-point benchmark)
+  const pointsEarnedToday = todayStats?.points_earned ?? 0
+  const isTargetMet = pointsEarnedToday >= 40
+  const energyPercentage = Math.min(100, Math.round((pointsEarnedToday / 40) * 100))
+
+  // Planning bonus tracker (5 tasks for today)
+  const scheduledTodayCount = todayTasks.length
+  const bonusClaimedToday = profile?.last_bonus_date === localToday
 
   const handleComplete = async (taskId: string) => {
     setCompletingTaskId(taskId)
-    setFeedbackMsg(null)
     try {
-      await onTaskComplete(taskId)
-      setFeedbackMsg('Quest completed! Points credited and logged in immutable ledger.')
-      setTimeout(() => setFeedbackMsg(null), 3500)
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Error completing quest'
-      setFeedbackMsg(`Anti-Cheat alert: ${message}`)
+      await completeTask(taskId)
     } finally {
       setCompletingTaskId(null)
     }
   }
 
-  const handleDelete = async (task: Task) => {
-    if (task.status === 'completed') {
-      if (
-        !confirm(
-          `Notice: This quest is COMPLETED. Deleting it will reverse ${task.points} points from your wallet and daily stats. Proceed?`
-        )
-      ) {
-        return
-      }
-    }
+  const handleEditTask = (task: Task) => {
+    setTaskToEdit(task)
+    setIsTaskModalOpen(true)
+  }
 
-    setDeletingTaskId(task.id)
-    try {
-      await onTaskDelete(task.id)
-      setFeedbackMsg(
-        task.status === 'completed'
-          ? `Quest deleted. Reversal of ${task.points} pts executed atomically.`
-          : 'Quest deleted successfully.'
-      )
-      setTimeout(() => setFeedbackMsg(null), 3500)
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Error deleting quest'
-      setFeedbackMsg(`Reversal error: ${message}`)
-    } finally {
-      setDeletingTaskId(null)
-    }
+  const handleNewTask = () => {
+    setTaskToEdit(null)
+    setIsTaskModalOpen(true)
   }
 
   const handleBonus = async () => {
     setClaimingBonus(true)
-    setFeedbackMsg(null)
     try {
-      await onClaimBonus()
-      setFeedbackMsg('Daily bonus of 10-15 pts secured!')
-      setTimeout(() => setFeedbackMsg(null), 3500)
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Error claiming bonus'
-      setFeedbackMsg(`Bonus error: ${message}`)
+      await claimDailyBonus()
     } finally {
       setClaimingBonus(false)
     }
   }
 
+  const walletBalance = profile?.wallet_balance ?? 0
+  const level = profile?.level ?? 'Beginner'
+
   return (
-    <div className="space-y-5 pb-24 animate-in fade-in duration-300">
-      {/* Banner / Feedback */}
-      {feedbackMsg && (
-        <div className="p-3.5 rounded-xl bg-indigo-950/60 border border-indigo-500/40 text-indigo-200 text-xs flex items-center justify-between shadow-lg">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
-            <span>{feedbackMsg}</span>
-          </div>
-          <button onClick={() => setFeedbackMsg(null)} className="text-slate-400 hover:text-white text-xs">
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Daily Planning Bonus Notification Banner (5+ tasks for today) */}
-      {scheduledTodayCount >= 5 && !bonusClaimedToday && (
-        <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between shadow-lg">
-          <div className="flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>
-              <strong>Planning Milestone:</strong> You have {scheduledTodayCount} quests scheduled for today! +10 bonus pts will be automatically awarded on next quest creation or bonus claim.
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Daily Target Progress Card (Anti-Cheat 40 Pts Goal) */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#121624] to-[#171d30] border border-[#1e263d] p-5 shadow-xl">
-        <div className="absolute -top-12 -right-12 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <div className={`p-2 rounded-xl ${targetMet ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'}`}>
-              <Flame className="w-5 h-5 animate-pulse" />
+    <div className="space-y-6 pb-24 animate-in fade-in duration-300">
+      {/* 1. Header Bar: Wallet, Level, Daily Planning Bonus Pill */}
+      <div className="bg-[#111522] border border-[#1e263d] rounded-2xl p-4 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Live Balance & Rank */}
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30">
+              <Trophy className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white tracking-wide uppercase">Daily Target Goal</h2>
-              <p className="text-xs text-slate-400">Target threshold: 40 points</p>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black text-white">{level} Rank</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  {profile?.lifetime_points ?? 0} XP
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-xs text-amber-300 font-extrabold mt-0.5">
+                <Coins className="w-3.5 h-3.5 text-amber-400" />
+                <span>{walletBalance} Points Balance</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Daily Planning Bonus Pill: X/5 tasks today — +10 Bonus */}
+          <div
+            className={`px-3 py-1.5 rounded-xl border flex items-center gap-2 text-xs transition-all ${
+              bonusClaimedToday
+                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                : scheduledTodayCount >= 5
+                ? 'bg-amber-950/50 border-amber-500/50 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.3)] animate-pulse'
+                : 'bg-[#151928] border-[#232b45] text-slate-400'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="font-semibold">
+              {bonusClaimedToday
+                ? '5/5 Planned — +10 Bonus Claimed'
+                : `${scheduledTodayCount}/5 tasks today — +10 Bonus`}
+            </span>
+            {!bonusClaimedToday && scheduledTodayCount >= 5 && (
+              <button
+                onClick={handleBonus}
+                disabled={claimingBonus}
+                className="ml-1 px-2 py-0.5 rounded bg-amber-500 text-[#090b10] font-black text-[10px] hover:bg-amber-400 transition"
+              >
+                {claimingBonus ? '...' : 'Claim'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Daily 40-Point Energy Bar (SUCCESSFUL vs UNSUCCESSFUL) */}
+      <div
+        className={`relative overflow-hidden rounded-2xl border p-5 transition-all duration-500 shadow-2xl ${
+          isTargetMet
+            ? 'bg-gradient-to-br from-[#0c1c17] to-[#121624] border-emerald-500/60 shadow-[0_0_30px_rgba(16,185,129,0.25)]'
+            : 'bg-gradient-to-br from-[#1c1214] to-[#121624] border-amber-500/40'
+        }`}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`p-2.5 rounded-xl border ${
+                isTargetMet
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.5)]'
+                  : 'bg-red-500/10 border-red-500/30 text-amber-400'
+              }`}
+            >
+              <Zap className="w-5 h-5 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-black tracking-wide uppercase text-white">
+                  Daily 40-Pt Energy Bar
+                </h2>
+                <span
+                  className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border ${
+                    isTargetMet
+                      ? 'bg-emerald-500 text-black border-emerald-400 font-extrabold shadow-[0_0_10px_rgba(16,185,129,0.8)]'
+                      : 'bg-red-950/60 text-red-300 border-red-500/40'
+                  }`}
+                >
+                  {isTargetMet ? 'SUCCESSFUL' : 'UNSUCCESSFUL'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {isTargetMet
+                  ? 'Daily productivity quota satisfied! High performance locked.'
+                  : `${Math.max(0, 40 - pointsEarnedToday)} more points needed to hit target.`}
+              </p>
             </div>
           </div>
 
           <div className="text-right">
-            <span className={`text-xl font-extrabold ${targetMet ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {pointsToday}
+            <span
+              className={`text-2xl font-black font-mono ${
+                isTargetMet ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'text-amber-400'
+              }`}
+            >
+              {pointsEarnedToday}
             </span>
-            <span className="text-xs text-slate-400 font-semibold"> / 40 pts</span>
+            <span className="text-xs font-semibold text-slate-500"> / 40 pts</span>
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="w-full bg-[#0a0c13] h-3 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
+        {/* Energy Progress Meter */}
+        <div className="w-full bg-[#0a0c13] h-3.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
           <div
             className={`h-full rounded-full transition-all duration-700 ${
-              targetMet
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_12px_rgba(16,185,129,0.5)]'
-                : 'bg-gradient-to-r from-amber-500 to-indigo-500 shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+              isTargetMet
+                ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-green-300 shadow-[0_0_20px_rgba(16,185,129,0.9)]'
+                : 'bg-gradient-to-r from-red-600 via-amber-500 to-yellow-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]'
             }`}
-            style={{ width: `${targetPercent}%` }}
+            style={{ width: `${energyPercentage}%` }}
           />
         </div>
 
-        <div className="flex items-center justify-between mt-3 text-xs">
-          {targetMet ? (
-            <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Target Met! Streak status computed by PostgreSQL.
-            </span>
-          ) : (
-            <span className="text-slate-400">
-              Need <strong className="text-amber-400">{Math.max(0, 40 - pointsToday)} more points</strong> to hit the daily benchmark.
-            </span>
-          )}
-          <span className="font-mono text-slate-400">{targetPercent}%</span>
+        <div className="flex items-center justify-between mt-2.5 text-xs text-slate-400">
+          <span>Benchmark: 40 pts/day</span>
+          <span className="font-mono font-bold text-slate-300">{energyPercentage}% Completed</span>
         </div>
       </div>
 
-      {/* Daily Streak Bonus Claimer */}
-      <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
-            <Gift className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-white">Daily Planning & Streak Bonus</h3>
-            <p className="text-xs text-slate-400">
-              {bonusClaimedToday
-                ? 'Claimed for today. Resets at 00:00 UTC.'
-                : 'Schedule 5+ quests or claim daily check-in bonus.'}
-            </p>
-          </div>
-        </div>
+      {/* 3. Split Task Lists (Strictly Today's Local Date) */}
+      <div className="space-y-6">
+        {/* Section A: ACTIVE TASKS */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-extrabold text-white tracking-tight flex items-center gap-2">
+                <Target className="w-4 h-4 text-indigo-400" />
+                <span>Today&apos;s Focus (Active Quests)</span>
+              </h3>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono font-bold">
+                {activeTodayTasks.length}
+              </span>
+            </div>
 
-        <button
-          onClick={handleBonus}
-          disabled={bonusClaimedToday || claimingBonus}
-          className={`py-2 px-3.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-            bonusClaimedToday
-              ? 'bg-[#181d2c] text-slate-500 border border-[#232b40] cursor-not-allowed'
-              : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md shadow-purple-600/20 active:scale-95'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>{bonusClaimedToday ? 'Claimed' : claimingBonus ? 'Securing...' : 'Claim Bonus'}</span>
-        </button>
-      </div>
-
-      {/* Today's Quests / Tasks Section */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-white tracking-tight">Today&apos;s Quests</h2>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-[#171d30] text-indigo-300 border border-[#232b45] font-mono">
-              {todayTasks.filter((t) => t.status === 'active').length} Active
-            </span>
-          </div>
-
-          <button
-            onClick={onOpenCreateTask}
-            className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition active:scale-95 shadow-md shadow-indigo-600/20"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Quest</span>
-          </button>
-        </div>
-
-        {todayTasks.length === 0 ? (
-          <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-8 text-center">
-            <Trophy className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-            <h3 className="text-sm font-semibold text-white">No quests scheduled for today</h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-              Schedule 5 quests to earn an automatic +10 daily planning bonus!
-            </p>
             <button
-              onClick={onOpenCreateTask}
-              className="mt-4 inline-flex items-center gap-1.5 py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+              onClick={handleNewTask}
+              className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-md shadow-indigo-600/25 active:scale-95"
             >
               <Plus className="w-4 h-4" />
-              <span>Create First Quest</span>
+              <span>Add Quest</span>
             </button>
           </div>
-        ) : (
-          <div className="space-y-2.5">
-            {todayTasks.map((task) => {
-              const isCompleted = task.status === 'completed'
-              const isProcessing = completingTaskId === task.id
-              const isDeleting = deletingTaskId === task.id
 
-              return (
+          {activeTodayTasks.length === 0 ? (
+            <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-6 text-center">
+              <CheckCircle2 className="w-8 h-8 text-emerald-500/50 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-slate-300">All active quests cleared for today!</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Schedule a new quest or unlock gaming passes in the Reward Store.
+              </p>
+              <button
+                onClick={handleNewTask}
+                className="mt-3 inline-flex items-center gap-1 py-1.5 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Schedule Next Quest</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {activeTodayTasks.map((task) => {
+                const isCompleting = completingTaskId === task.id
+
+                return (
+                  <div
+                    key={task.id}
+                    className="p-4 rounded-2xl bg-[#111522] hover:bg-[#141928] border border-[#1e263d] transition-all flex items-center justify-between gap-3 shadow-md"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {/* One-tap complete button */}
+                      <button
+                        onClick={() => handleComplete(task.id)}
+                        disabled={isCompleting}
+                        className="p-2 rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition active:scale-90"
+                        title="One-tap complete quest"
+                      >
+                        {isCompleting ? (
+                          <span className="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin inline-block" />
+                        ) : (
+                          <Circle className="w-5 h-5" />
+                        )}
+                      </button>
+
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-white truncate">{task.title}</h4>
+                        <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
+                          {task.start_time && (
+                            <span className="flex items-center gap-1 text-indigo-300 font-mono">
+                              <Clock className="w-3 h-3 text-indigo-400" />
+                              <span>
+                                {task.start_time.slice(0, 5)}
+                                {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
+                              </span>
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-500 font-medium">Today</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
+                        +{task.points} pts
+                      </span>
+
+                      <button
+                        onClick={() => handleComplete(task.id)}
+                        disabled={isCompleting}
+                        className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1 active:scale-95 shadow-md shadow-emerald-600/20"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Complete</span>
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Section B: COMPLETED TASKS (Full Edit & Delete Controls with Reversal Warning) */}
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <span>Completed Quests</span>
+            </h3>
+            <span className="text-xs text-slate-500 font-semibold font-mono">
+              {completedTodayTasks.length} Completed
+            </span>
+          </div>
+
+          {completedTodayTasks.length === 0 ? (
+            <div className="p-4 rounded-xl bg-[#0e111a]/50 border border-[#1a2033] text-center text-xs text-slate-500">
+              No completed quests yet today. Tap complete on active quests to bank points!
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {completedTodayTasks.map((task) => (
                 <div
                   key={task.id}
-                  className={`p-4 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-3 ${
-                    isCompleted
-                      ? 'bg-[#0e111a]/60 border-[#1a2033] opacity-60'
-                      : 'bg-[#111522] hover:bg-[#141928] border-[#1e263d]'
-                  }`}
+                  className="p-3.5 rounded-2xl bg-[#0e111a]/60 border border-[#1a2033] flex items-center justify-between gap-3 transition"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <button
-                      onClick={() => !isCompleted && handleComplete(task.id)}
-                      disabled={isCompleted || isProcessing}
-                      className={`p-1.5 rounded-xl transition ${
-                        isCompleted
-                          ? 'text-emerald-400 bg-emerald-500/10'
-                          : 'text-slate-400 hover:text-indigo-400 hover:bg-indigo-500/10 active:scale-90'
-                      }`}
-                      title={isCompleted ? 'Completed' : 'Click to complete quest'}
-                    >
-                      {isCompleted ? (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                      ) : isProcessing ? (
-                        <span className="w-5 h-5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin inline-block" />
-                      ) : (
-                        <Circle className="w-5 h-5" />
-                      )}
-                    </button>
-
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div className="min-w-0">
-                      <h4
-                        className={`text-sm font-medium truncate ${
-                          isCompleted ? 'line-through text-slate-500' : 'text-white'
-                        }`}
-                      >
+                      <h4 className="text-xs font-semibold line-through text-slate-400 truncate">
                         {task.title}
                       </h4>
-                      <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
-                        {task.start_time && (
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-slate-500" />
-                            <span>
-                              {task.start_time.slice(0, 5)}
-                              {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
-                            </span>
-                          </span>
-                        )}
-                        <span className="inline-block w-1 h-1 rounded-full bg-slate-600" />
-                        <span className="flex items-center gap-1 text-slate-400">
-                          <Calendar className="w-3 h-3" />
-                          <span>{task.scheduled_date}</span>
-                        </span>
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        Verified in PostgreSQL • +{task.points} pts credited
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${
-                        isCompleted
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : 'bg-amber-500/10 text-amber-300 border-amber-500/20'
-                      }`}
+                  {/* Full Edit and Delete Controls */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => handleEditTask(task)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 transition"
+                      title="Edit completed quest (warning if points reduced)"
                     >
-                      +{task.points} pts
-                    </span>
-
-                    {!isCompleted && (
-                      <button
-                        onClick={() => handleComplete(task.id)}
-                        disabled={isProcessing}
-                        className="py-1 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition active:scale-95 disabled:opacity-50"
-                      >
-                        {isProcessing ? 'Verifying...' : 'Complete'}
-                      </button>
-                    )}
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
 
                     <button
-                      onClick={() => handleDelete(task)}
-                      disabled={isDeleting}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 transition active:scale-90"
-                      title={isCompleted ? 'Delete completed quest (reverses points)' : 'Delete quest'}
+                      onClick={() => setTaskToDelete(task)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition"
+                      title="Delete completed quest (triggers point reversal dialog)"
                     >
-                      {isDeleting ? (
-                        <span className="w-3.5 h-3.5 border-2 border-red-400 border-t-transparent rounded-full animate-spin inline-block" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5" />
-                      )}
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-              )
-            })}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Completed summary banner */}
-      {completedToday.length > 0 && (
-        <div className="p-3.5 rounded-xl bg-[#0c101a] border border-[#1e263d] flex items-center justify-between text-xs text-slate-400">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>
-              <strong>{completedToday.length}</strong> quests completed & points verified in ledger.
-            </span>
-          </div>
-        </div>
-      )}
+      {/* Task Creation / Edit Modal */}
+      <TaskModal
+        isOpen={isTaskModalOpen}
+        onClose={() => {
+          setIsTaskModalOpen(false)
+          setTaskToEdit(null)
+        }}
+        taskToEdit={taskToEdit}
+      />
+
+      {/* Point Reversal Confirmation Dialog */}
+      <ConfirmReversalModal
+        isOpen={Boolean(taskToDelete)}
+        task={taskToDelete}
+        onClose={() => setTaskToDelete(null)}
+        onConfirm={async () => {
+          if (taskToDelete) {
+            await deleteTask(taskToDelete.id)
+            setTaskToDelete(null)
+          }
+        }}
+      />
     </div>
   )
 }
