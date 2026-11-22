@@ -1,6 +1,7 @@
 'use client'
 
-import React from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { Database } from '@/types/database.types'
 import { 
   BarChart3, 
   TrendingUp, 
@@ -9,14 +10,45 @@ import {
   Target, 
   ShieldCheck, 
   Calendar,
-  Zap
+  Zap,
+  ChevronLeft,
+  ChevronRight,
+  Trophy,
+  CheckCircle2,
+  XCircle,
+  Clock
 } from 'lucide-react'
-import { Database } from '@/types/database.types'
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ReferenceLine,
+  Cell,
+} from 'recharts'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 type DailyStat = Database['public']['Tables']['daily_stats']['Row']
 type Task = Database['public']['Tables']['tasks']['Row']
 type InventoryItem = Database['public']['Tables']['inventory']['Row']
+
+interface MonthlyAnalyticsData {
+  month: string
+  daily: Array<{
+    date: string
+    day: number
+    points_earned: number
+    target_met: boolean
+  }>
+  current_streak: number
+  longest_streak: number
+  total_points_month: number
+  days_successful: number
+  days_in_month: number
+  success_rate: number
+}
 
 interface AnalyticsViewProps {
   profile: Profile | null
@@ -31,11 +63,54 @@ export function AnalyticsView({
   tasks,
   inventory,
 }: AnalyticsViewProps) {
+  const now = new Date()
+  const initialMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+
+  const [selectedMonth, setSelectedMonth] = useState<string>(initialMonth)
+  const [monthlyData, setMonthlyData] = useState<MonthlyAnalyticsData | null>(null)
+  const [loading, setLoading] = useState<boolean>(true)
+
+  // Fetch monthly analytics from /api/analytics/monthly?month=YYYY-MM
+  const fetchMonthlyAnalytics = useCallback(async (m: string) => {
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/analytics/monthly?month=${m}`)
+      if (res.ok) {
+        const json = await res.json()
+        setMonthlyData(json)
+      }
+    } catch (e) {
+      console.warn('Error fetching monthly analytics:', e)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchMonthlyAnalytics(selectedMonth)
+  }, [selectedMonth, fetchMonthlyAnalytics])
+
+  const handlePrevMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number)
+    const prevDate = new Date(y, m - 2, 1)
+    setSelectedMonth(
+      `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`
+    )
+  }
+
+  const handleNextMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number)
+    const nextDate = new Date(y, m, 1)
+    setSelectedMonth(
+      `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`
+    )
+  }
+
+  // Level Progression Calculation:
+  // Beginner: 0-500, Pro: 501-2000, Master: 2001+
   const lifetimePoints = profile?.lifetime_points ?? 0
   const level = profile?.level ?? 'Beginner'
 
-  // Calculate level progress based on Phase 2 thresholds:
-  // 0-500: 'Beginner', 501-2000: 'Pro', 2001+: 'Master'
   let nextThreshold = 500
   let currentLevelMin = 0
   let nextLevelName = 'Pro'
@@ -62,13 +137,10 @@ export function AnalyticsView({
     )
   )
 
-  const completedTasks = tasks.filter((t) => t.status === 'completed')
-  const totalGamingMinutesUnlocked = inventory.reduce((acc, i) => acc + i.minutes, 0)
-
-  // Targets met calculation
-  const totalDaysTracked = Math.max(1, dailyStats.length)
-  const daysTargetMet = dailyStats.filter((d) => d.target_met).length
-  const successRate = Math.round((daysTargetMet / totalDaysTracked) * 100)
+  const monthDisplayTitle = new Date(`${selectedMonth}-01T00:00:00`).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  })
 
   return (
     <div className="space-y-6 pb-24 animate-in fade-in duration-300">
@@ -76,12 +148,14 @@ export function AnalyticsView({
       <div>
         <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
           <BarChart3 className="w-5 h-5 text-amber-400" />
-          <span>Productivity & Rank Analytics</span>
+          <span>Productivity & Streak Analytics</span>
         </h2>
-        <p className="text-xs text-slate-400">Verifiable performance metrics and level progression.</p>
+        <p className="text-xs text-slate-400">
+          Monthly progress graph against the strict 40-pt daily quota.
+        </p>
       </div>
 
-      {/* Level Progression Card */}
+      {/* Level Progression Card (Beginner 0-500, Pro 501-2000, Master 2001+) */}
       <div className="rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 shadow-xl relative overflow-hidden">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
@@ -95,15 +169,15 @@ export function AnalyticsView({
                   Current Rank
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                {lifetimePoints} Lifetime XP accrued
+              <p className="text-xs text-slate-400 mt-0.5">
+                {lifetimePoints} Lifetime XP accrued in PostgreSQL
               </p>
             </div>
           </div>
 
           <div className="text-right">
-            <span className="text-xs text-slate-400">Target to {nextLevelName}</span>
-            <div className="text-sm font-bold text-white">{nextThreshold} XP</div>
+            <span className="text-[11px] text-slate-400 block">Threshold to {nextLevelName}</span>
+            <div className="text-sm font-extrabold text-white">{nextThreshold} XP</div>
           </div>
         </div>
 
@@ -123,87 +197,158 @@ export function AnalyticsView({
         </div>
       </div>
 
-      {/* Key Metric Cards */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d]">
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-2">
-            <span>Target Streak Rate</span>
-            <Flame className="w-4 h-4 text-emerald-400" />
+      {/* Streak Summary Cards */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="p-3.5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center">
+          <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 mb-1">
+            <Flame className="w-3.5 h-3.5 text-amber-400" />
+            <span>Current Streak</span>
           </div>
-          <div className="text-2xl font-black text-white">{successRate}%</div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            {daysTargetMet} of {totalDaysTracked} days achieved 40+ pts
-          </p>
+          <div className="text-2xl font-black text-amber-400 font-mono">
+            {monthlyData?.current_streak ?? 0}
+          </div>
+          <span className="text-[10px] text-slate-500 uppercase font-semibold">Days &ge; 40 pts</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d]">
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-2">
-            <span>Quests Completed</span>
-            <Target className="w-4 h-4 text-cyan-400" />
+        <div className="p-3.5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center">
+          <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 mb-1">
+            <Trophy className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Longest Streak</span>
           </div>
-          <div className="text-2xl font-black text-white">{completedTasks.length}</div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Verified in PostgreSQL
-          </p>
+          <div className="text-2xl font-black text-emerald-400 font-mono">
+            {monthlyData?.longest_streak ?? 0}
+          </div>
+          <span className="text-[10px] text-slate-500 uppercase font-semibold">Best Run</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d]">
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-2">
-            <span>Gaming Time Unlocked</span>
-            <Zap className="w-4 h-4 text-purple-400" />
+        <div className="p-3.5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center">
+          <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 mb-1">
+            <Target className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Monthly Rate</span>
           </div>
-          <div className="text-2xl font-black text-white">{totalGamingMinutesUnlocked}m</div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Guilt-free earned play
-          </p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d]">
-          <div className="flex items-center justify-between text-slate-400 text-xs mb-2">
-            <span>Anti-Cheat Status</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <div className="text-2xl font-black text-cyan-400 font-mono">
+            {monthlyData?.success_rate ?? 0}%
           </div>
-          <div className="text-lg font-bold text-emerald-400">ENFORCED</div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            RLS & Service Role Key
-          </p>
+          <span className="text-[10px] text-slate-500 uppercase font-semibold">Quota Hit</span>
         </div>
       </div>
 
-      {/* Daily Performance History Table */}
-      <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 space-y-3">
-        <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-          <Calendar className="w-4 h-4 text-indigo-400" />
-          <span>Daily Stats History (PostgreSQL Generated Target)</span>
-        </h3>
+      {/* Monthly Interactive Bar Chart (Recharts with 40-pt Reference Line) */}
+      <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 shadow-xl space-y-4">
+        {/* Month Switcher Header */}
+        <div className="flex items-center justify-between">
+          <button
+            onClick={handlePrevMonth}
+            className="p-1.5 rounded-xl bg-[#171d30] hover:bg-[#1f2742] text-slate-300 border border-[#232b45] transition"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
 
-        {dailyStats.length === 0 ? (
-          <p className="text-xs text-slate-500 py-4 text-center">
-            No historical daily entries yet. Complete your first quest today to record stats.
-          </p>
-        ) : (
-          <div className="divide-y divide-[#1e263d]">
-            {dailyStats.slice(0, 7).map((stat) => (
-              <div key={stat.stat_date} className="py-2.5 flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-semibold text-white">{stat.stat_date}</span>
-                  <span className="text-slate-400 ml-2">Earned {stat.points_earned} pts</span>
-                </div>
-                <div>
-                  {stat.target_met ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
-                      Target Met (&ge; 40)
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                      In Progress ({stat.points_earned}/40)
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
+          <div className="text-center">
+            <h3 className="text-sm font-extrabold text-white">{monthDisplayTitle}</h3>
+            <p className="text-[10px] text-slate-400">
+              Total Points: <strong className="text-amber-300">{monthlyData?.total_points_month ?? 0} pts</strong> • {monthlyData?.days_successful ?? 0} Successful Days
+            </p>
           </div>
-        )}
+
+          <button
+            onClick={handleNextMonth}
+            className="p-1.5 rounded-xl bg-[#171d30] hover:bg-[#1f2742] text-slate-300 border border-[#232b45] transition"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Legend */}
+        <div className="flex items-center justify-center gap-4 text-[11px]">
+          <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+            <span className="w-2.5 h-2.5 rounded bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+            <span>&ge; 40 pts (Successful)</span>
+          </div>
+          <div className="flex items-center gap-1.5 text-red-400 font-semibold">
+            <span className="w-2.5 h-2.5 rounded bg-red-500/80" />
+            <span>&lt; 40 pts (Unsuccessful)</span>
+          </div>
+        </div>
+
+        {/* Recharts Bar Container */}
+        <div className="h-64 w-full pt-2">
+          {loading ? (
+            <div className="h-full flex items-center justify-center text-slate-500 text-xs">
+              <span className="w-5 h-5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin mr-2" />
+              Loading chart...
+            </div>
+          ) : monthlyData && monthlyData.daily.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={monthlyData.daily}
+                margin={{ top: 10, right: 5, left: -25, bottom: 5 }}
+              >
+                <XAxis
+                  dataKey="day"
+                  stroke="#475569"
+                  fontSize={10}
+                  tickLine={false}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  stroke="#475569"
+                  fontSize={10}
+                  tickLine={false}
+                  domain={[0, (dataMax: number) => Math.max(60, dataMax + 10)]}
+                />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (active && payload && payload.length) {
+                      const data = payload[0].payload
+                      return (
+                        <div className="p-2.5 bg-[#090b10]/95 border border-[#1e263d] rounded-xl shadow-xl text-xs space-y-1">
+                          <p className="font-bold text-white">{data.date}</p>
+                          <p
+                            className={`font-mono font-extrabold ${
+                              data.target_met ? 'text-emerald-400' : 'text-red-400'
+                            }`}
+                          >
+                            Earned: {data.points_earned} pts
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            Status: {data.target_met ? 'SUCCESSFUL (>= 40)' : 'UNSUCCESSFUL (< 40)'}
+                          </p>
+                        </div>
+                      )
+                    }
+                    return null
+                  }}
+                />
+                {/* 40-pt Reference Line */}
+                <ReferenceLine
+                  y={40}
+                  stroke="#10b981"
+                  strokeDasharray="3 3"
+                  label={{
+                    value: '40 pts quota',
+                    position: 'insideTopLeft',
+                    fill: '#10b981',
+                    fontSize: 10,
+                  }}
+                />
+                <Bar dataKey="points_earned" radius={[4, 4, 0, 0]}>
+                  {monthlyData.daily.map((entry, index) => (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={entry.target_met ? '#10b981' : '#ef4444'}
+                      opacity={entry.points_earned > 0 ? 0.9 : 0.25}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-full flex items-center justify-center text-slate-500 text-xs">
+              No daily stats recorded for {monthDisplayTitle}.
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

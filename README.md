@@ -1,6 +1,6 @@
 # Taskify - Gamified Anti-Cheat Productivity Web App
 
-A gamified productivity platform with PostgreSQL anti-cheat security, daily goals (40 pts benchmark), immutable financial/points ledger, and verifiable reward economy.
+A gamified productivity platform with PostgreSQL anti-cheat security, daily goals (40 pts benchmark), immutable financial/points ledger, verifiable reward economy, monthly analytics with streaks, AI task breakdown, and offline JSON export.
 
 ---
 
@@ -8,6 +8,8 @@ A gamified productivity platform with PostgreSQL anti-cheat security, daily goal
 
 - **Framework**: Next.js 16 (App Router), React 19, TypeScript
 - **Styling**: Tailwind CSS (Default Dark Mode with Neon/Gaming accents)
+- **Data Visualization**: Recharts (Monthly progress bar chart with 40-pt reference benchmark)
+- **AI Integration**: Google Gemini API (`gemini-1.5-flash`) via secure server-side route with rate limiting & heuristic fallback
 - **Validation**: Zod v4 (strict input validation on every API endpoint)
 - **Database & Auth**: PostgreSQL via Supabase (Auth + Database + Row Level Security)
 - **Security Engine**: Supabase Service Role client executing atomic PostgreSQL stored procedures (`SECURITY DEFINER`) with `SELECT ... FOR UPDATE` row locking to prevent double-spending and race conditions.
@@ -40,8 +42,19 @@ TaskifyMain/
 │   │   │   │   └── route.ts          # POST /api/sessions/top-up (Session extension with bulk discount)
 │   │   │   └── cancel/
 │   │   │       └── route.ts          # POST /api/sessions/cancel (Smart refund: <2m 100%, pro-rata after)
-│   │   └── daily-bonus/
-│   │       └── route.ts              # POST /api/daily-bonus (Daily streak bonus)
+│   │   ├── daily-bonus/
+│   │   │   └── route.ts              # POST /api/daily-bonus (Daily streak bonus)
+│   │   ├── wallet/
+│   │   │   └── ledger/
+│   │   │       └── route.ts          # GET /api/wallet/ledger (Paginated immutable transaction passbook)
+│   │   ├── analytics/
+│   │   │   └── monthly/
+│   │   │       └── route.ts          # GET /api/analytics/monthly (Daily points array & streak engine)
+│   │   ├── ai/
+│   │   │   └── suggest-tasks/
+│   │   │       └── route.ts          # POST /api/ai/suggest-tasks (Gemini 1.5 Flash task breakdown)
+│   │   └── export/
+│   │       └── route.ts              # GET /api/export (Anti-cheat offline JSON archive download)
 │   ├── auth/callback/                # GET /auth/callback (OAuth code exchange)
 │   ├── login/                        # Supabase Auth Login (Email + Google)
 │   ├── signup/                       # Supabase Auth Registration
@@ -49,19 +62,25 @@ TaskifyMain/
 │   ├── layout.tsx                    # Root HTML layout with dark mode
 │   └── page.tsx                      # Protected server component rendering AppShell
 ├── components/
+│   ├── ai/
+│   │   └── AiTaskSuggester.tsx       # Collapsible AI task decomposition card with "Add to Today"
+│   ├── passbook/
+│   │   └── WalletPassbookModal.tsx   # Bank-style passbook modal with type filter chips & pagination
 │   ├── modals/
-│   │   └── CreateTaskModal.tsx       # Quest creation drawer
+│   │   ├── TaskModal.tsx             # Quest creation & editing drawer
+│   │   └── ConfirmReversalModal.tsx  # Confirmation warning for completed task edits/deletions
 │   ├── shell/
 │   │   ├── AppShell.tsx              # Persistent shell with zero-reload tab management
 │   │   └── BottomNav.tsx             # Bottom Navigation Bar (Home, Calendar, Store, Analytics, Profile)
 │   └── views/
-│       ├── HomeView.tsx              # Today's quests, 40-pt daily target bar, task completion & deletion
+│       ├── HomeView.tsx              # Today's focus, 40-pt energy bar, AI Suggester, active/completed lists
 │       ├── CalendarView.tsx          # Date selector strip, timeline, points planned vs earned
 │       ├── StoreView.tsx             # Reward shop, inventory vouchers, live countdown HUD & top-up/cancel
-│       ├── AnalyticsView.tsx         # Level progression (0-500: Beginner, 501-2000: Pro, 2001+: Master)
-│       └── ProfileView.tsx           # Player stats, immutable wallet ledger audit trail
+│       ├── AnalyticsView.tsx         # Recharts monthly bar chart (40 pt line), streaks, rank progression
+│       └── ProfileView.tsx           # Player stats, level progression, passbook preview & JSON backup
 ├── lib/
 │   ├── api-helpers.ts                # Authenticated JWT session check and Zod error formatter
+│   ├── taskify-context.tsx           # Client-side state manager and optimistic mutations
 │   └── supabase/
 │       ├── admin.ts                  # Supabase Service Role client (API routes only)
 │       ├── client.ts                 # Browser client for client components
@@ -72,13 +91,13 @@ TaskifyMain/
 ├── types/
 │   └── database.types.ts             # TypeScript Database interface matching schema
 ├── middleware.ts                     # Next.js protected routes middleware
-├── .env.example                      # Supabase environment variables template
+├── .env.example                      # Environment variables template (Supabase + Gemini API)
 └── package.json
 ```
 
 ---
 
-## ⚡ Backend API Endpoints & PostgreSQL RPC Functions (Phase 2)
+## ⚡ Backend API Endpoints & PostgreSQL RPC Functions
 
 ### 1. Task Management & Daily Bonus APIs
 
@@ -178,6 +197,33 @@ TaskifyMain/
 
 ---
 
+### 4. Wallet Passbook, Analytics, AI & Export APIs (Phase 4)
+
+#### `GET /api/wallet/ledger`
+- **Query Params**: `type=all|task_earn|login_bonus|reward_spend|top_up|session_refund|reversal`, `page=1`, `limit=25`.
+- **Response**: `{ entries: LedgerEntry[], pagination: { page, limit, total, totalPages } }`.
+- **UI**: Bank-passbook-style modal with transaction type chips, signed amounts (`+` green / `-` red), running `balance_after`, and pagination.
+
+#### `GET /api/analytics/monthly`
+- **Query Params**: `month=YYYY-MM` (defaults to current month).
+- **Response**:
+  - `days`: Complete array of every calendar day in the month with `points_earned` and `target_met` ($\ge 40$).
+  - `stats`: `current_streak`, `longest_streak`, `total_points`, `successful_days`, `total_days`.
+- **UI**: Interactive Recharts bar chart with horizontal reference line at $40\text{ pts}$, dynamic bar color coding (Green for successful, Red for unsuccessful), and month switcher controls.
+
+#### `POST /api/ai/suggest-tasks`
+- **Body**: `{ goal: string }`.
+- **Model**: Server-side Google Gemini 1.5 Flash (`process.env.GEMINI_API_KEY`) with structured JSON schema output, rate limiting, and heuristic decomposition fallback.
+- **Output**: 3–5 actionable subtasks with estimated times and point values ($5–25\text{ pts}$).
+- **UI**: Collapsible Home Screen card with one-click "Add to Today" integration.
+
+#### `GET /api/export`
+- **Authentication**: Verified Supabase JWT session.
+- **Response**: Direct file download `taskify-backup-YYYY-MM-DD.json` containing complete timestamped tables (`profile`, `tasks`, `wallet_ledger`, `daily_stats`, `inventory`, `active_sessions`).
+- **Anti-Cheat Integrity**: Intentionally export-only (no client-side JSON import) to prevent tampering with balances, levels, or vouchers.
+
+---
+
 ## 🔒 Row Level Security (RLS) & Anti-Cheat Summary
 
 | Table | SELECT | INSERT | UPDATE | DELETE | Mutated By |
@@ -193,7 +239,7 @@ TaskifyMain/
 
 ## 🚀 Running the Project
 
-1. Run the migration script in your Supabase SQL Editor:
+1. Run the database migration script in your Supabase SQL Editor:
    [`supabase/schema.sql`](file:///c:/Users/LENOVO/Desktop/TaskifyMain/supabase/schema.sql)
 2. Ensure environment variables are configured in `.env.local`:
    ```env
@@ -201,6 +247,7 @@ TaskifyMain/
    NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
    SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
    NEXT_PUBLIC_SITE_URL=http://localhost:3000
+   GEMINI_API_KEY=your-gemini-api-key # optional, falls back to heuristic engine
    ```
 3. Start the dev server:
    ```bash

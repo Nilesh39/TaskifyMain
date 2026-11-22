@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
 import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
+import { AiTaskSuggester } from '@/components/ai/AiTaskSuggester'
 
 type Task = Database['public']['Tables']['tasks']['Row']
 
@@ -214,6 +215,9 @@ export function HomeView() {
           <span className="font-mono font-bold text-slate-300">{energyPercentage}% Completed</span>
         </div>
       </div>
+
+      {/* AI Task Suggester */}
+      <AiTaskSuggester />
 
       {/* 3. Split Task Lists (Strictly Today's Local Date) */}
       <div className="space-y-6">
