@@ -1,16 +1,16 @@
-# Taskify Main - Gamified Anti-Cheat Productivity Web App
+# Taskify - Gamified Anti-Cheat Productivity Web App
 
-A gamified productivity platform with PostgreSQL anti-cheat security, daily goals (40 pts target), immutable financial/points ledger, and verifiable reward unlocks.
+A gamified productivity platform with PostgreSQL anti-cheat security, daily goals (40 pts benchmark), immutable financial/points ledger, and verifiable reward economy.
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Framework**: Next.js 16 (App Router), TypeScript
+- **Framework**: Next.js 16 (App Router), React 19, TypeScript
 - **Styling**: Tailwind CSS (Default Dark Mode with Neon/Gaming accents)
+- **Validation**: Zod v4 (strict input validation on every API endpoint)
 - **Database & Auth**: PostgreSQL via Supabase (Auth + Database + Row Level Security)
-- **Security**: Supabase Service Role client for atomic server-side API routes & PostgreSQL stored procedures (`SECURITY DEFINER`)
-- **Icons**: Lucide React
+- **Security Engine**: Supabase Service Role client executing atomic PostgreSQL stored procedures (`SECURITY DEFINER`) with `SELECT ... FOR UPDATE` row locking to prevent double-spending and race conditions.
 
 ---
 
@@ -20,158 +20,189 @@ A gamified productivity platform with PostgreSQL anti-cheat security, daily goal
 TaskifyMain/
 ├── app/
 │   ├── api/
-│   │   ├── daily-bonus/        # POST /api/daily-bonus (claim daily streak bonus)
-│   │   ├── rewards/purchase/   # POST /api/rewards/purchase (unlock gaming passes)
-│   │   ├── sessions/start/     # POST /api/sessions/start (start timer session)
-│   │   ├── tasks/complete/     # POST /api/tasks/complete (atomic completion & points)
-│   │   └── tasks/create/       # POST /api/tasks/create (add new task)
-│   ├── auth/callback/          # GET /auth/callback (OAuth code exchange)
-│   ├── login/                  # Supabase Auth Login (Email + Google)
-│   ├── signup/                 # Supabase Auth Registration
-│   ├── globals.css             # Tailwind v4 dark theme with custom neon utilities
-│   ├── layout.tsx              # Root HTML layout with dark mode
-│   └── page.tsx                # Protected server component rendering AppShell
+│   │   ├── tasks/
+│   │   │   ├── route.ts              # POST /api/tasks (Create + Daily Planning Bonus), GET /api/tasks
+│   │   │   ├── [id]/
+│   │   │   │   ├── route.ts          # PATCH /api/tasks/[id], DELETE /api/tasks/[id] (with point reversals)
+│   │   │   │   └── complete/
+│   │   │   │       └── route.ts      # POST /api/tasks/[id]/complete (Atomic completion & level update)
+│   │   ├── rewards/
+│   │   │   └── unlock/
+│   │   │       └── route.ts          # POST /api/rewards/unlock (50% bulk discount, instant/inventory)
+│   │   ├── inventory/
+│   │   │   └── [id]/
+│   │   │       └── use/
+│   │   │           └── route.ts      # POST /api/inventory/[id]/use (Activate voucher to active session)
+│   │   ├── sessions/
+│   │   │   ├── active/
+│   │   │   │   └── route.ts          # GET /api/sessions/active (Server-time check & auto-expiry)
+│   │   │   ├── top-up/
+│   │   │   │   └── route.ts          # POST /api/sessions/top-up (Session extension with bulk discount)
+│   │   │   └── cancel/
+│   │   │       └── route.ts          # POST /api/sessions/cancel (Smart refund: <2m 100%, pro-rata after)
+│   │   └── daily-bonus/
+│   │       └── route.ts              # POST /api/daily-bonus (Daily streak bonus)
+│   ├── auth/callback/                # GET /auth/callback (OAuth code exchange)
+│   ├── login/                        # Supabase Auth Login (Email + Google)
+│   ├── signup/                       # Supabase Auth Registration
+│   ├── globals.css                   # Dark theme with custom gamer neon utilities
+│   ├── layout.tsx                    # Root HTML layout with dark mode
+│   └── page.tsx                      # Protected server component rendering AppShell
 ├── components/
 │   ├── modals/
-│   │   └── CreateTaskModal.tsx # Quest creation drawer
+│   │   └── CreateTaskModal.tsx       # Quest creation drawer
 │   ├── shell/
-│   │   ├── AppShell.tsx        # Persistent shell with zero-reload tab management
-│   │   └── BottomNav.tsx       # Bottom Navigation Bar (Home, Calendar, Store, Analytics, Profile)
+│   │   ├── AppShell.tsx              # Persistent shell with zero-reload tab management
+│   │   └── BottomNav.tsx             # Bottom Navigation Bar (Home, Calendar, Store, Analytics, Profile)
 │   └── views/
-│       ├── HomeView.tsx        # Today's quests, 40-pt daily target bar, streak bonus
-│       ├── CalendarView.tsx    # Date selector strip, timeline, points planned vs earned
-│       ├── StoreView.tsx       # Reward store, inventory passes, live session HUD
-│       ├── AnalyticsView.tsx   # Level progression (Beginner/Pro/Master), streak stats
-│       └── ProfileView.tsx     # Player stats, immutable wallet ledger audit trail
+│       ├── HomeView.tsx              # Today's quests, 40-pt daily target bar, task completion & deletion
+│       ├── CalendarView.tsx          # Date selector strip, timeline, points planned vs earned
+│       ├── StoreView.tsx             # Reward shop, inventory vouchers, live countdown HUD & top-up/cancel
+│       ├── AnalyticsView.tsx         # Level progression (0-500: Beginner, 501-2000: Pro, 2001+: Master)
+│       └── ProfileView.tsx           # Player stats, immutable wallet ledger audit trail
 ├── lib/
+│   ├── api-helpers.ts                # Authenticated JWT session check and Zod error formatter
 │   └── supabase/
-│       ├── admin.ts            # Supabase Service Role client (API routes only)
-│       ├── client.ts           # Browser client for client components
-│       ├── middleware.ts       # Session refresh and route protection helper
-│       └── server.ts           # Server component / route handler client
+│       ├── admin.ts                  # Supabase Service Role client (API routes only)
+│       ├── client.ts                 # Browser client for client components
+│       ├── middleware.ts             # Session refresh and route protection helper
+│       └── server.ts                 # Server component / route handler client
 ├── supabase/
-│   └── schema.sql              # PostgreSQL DDL, RLS policies, trigger & RPC functions
+│   └── schema.sql                    # Full PostgreSQL DDL, RLS policies, trigger & atomic RPC functions
 ├── types/
-│   └── database.types.ts       # TypeScript Database interface matching schema
-├── middleware.ts               # Next.js protected routes middleware
-├── .env.example                # Supabase environment variables template
+│   └── database.types.ts             # TypeScript Database interface matching schema
+├── middleware.ts                     # Next.js protected routes middleware
+├── .env.example                      # Supabase environment variables template
 └── package.json
 ```
 
 ---
 
-## 🛡️ Anti-Cheat & PostgreSQL Security Architecture
+## ⚡ Backend API Endpoints & PostgreSQL RPC Functions (Phase 2)
 
-### 1. Database Schema (`supabase/schema.sql`)
+### 1. Task Management & Daily Bonus APIs
 
-Normalized PostgreSQL tables with strict constraints:
+#### `POST /api/tasks`
+- **Body**: `{ title: string, points: number (> 0), scheduled_date: string (YYYY-MM-DD), start_time?: string, end_time?: string }`
+- **Validation**: Strict Zod schema.
+- **RPC**: `create_task_with_bonus(p_user_id, p_title, p_points, p_scheduled_date, p_start_time, p_end_time)`
+- **Anti-Cheat Daily Bonus**:
+  - Checks if the user has $\ge 5$ tasks scheduled for today (`CURRENT_DATE`).
+  - If `profiles.last_bonus_date` is not today, atomically credits `+10` points to `wallet_balance` and `lifetime_points`, sets `last_bonus_date = CURRENT_DATE`, recalculates `level`, and writes a `login_bonus` entry to `wallet_ledger`.
 
-- **`profiles`**:
-  - `id` (UUID PK references `auth.users(id)` ON DELETE CASCADE)
-  - `wallet_balance` (INT NOT NULL DEFAULT 0 CHECK (`wallet_balance >= 0`))
-  - `lifetime_points` (INT NOT NULL DEFAULT 0 CHECK (`lifetime_points >= 0`))
-  - `level` (TEXT NOT NULL DEFAULT `'Beginner'` CHECK (`level IN ('Beginner', 'Pro', 'Master')`))
-  - `last_bonus_date` (DATE)
-  - `created_at` (TIMESTAMPTZ)
-  - `updated_at` (TIMESTAMPTZ)
+#### `POST /api/tasks/[id]/complete`
+- **Params**: `id` (UUID).
+- **RPC**: `complete_task_secure(p_task_id, p_user_id)`
+- **Anti-Cheat Logic**:
+  - Row locking: `SELECT * FROM tasks WHERE id = p_task_id AND user_id = p_user_id FOR UPDATE`.
+  - Verifies `status = 'active'`, marks `'completed'`, sets `completed_at = NOW()`.
+  - Credits points to `wallet_balance` and `lifetime_points`.
+  - Recalculates `level`:
+    - `0 - 500`: `'Beginner'`
+    - `501 - 2000`: `'Pro'`
+    - `2001+`: `'Master'`
+  - Upserts `daily_stats` (`points_earned += points`), where PostgreSQL automatically computes stored generated column `target_met = points_earned >= 40`.
+  - Logs `task_earn` in `wallet_ledger`.
 
-- **`tasks`**:
-  - `id` (UUID PK DEFAULT `gen_random_uuid()`)
-  - `user_id` (UUID FK references `auth.users(id)` ON DELETE CASCADE)
-  - `title` (TEXT NOT NULL)
-  - `points` (INT NOT NULL CHECK (`points > 0`))
-  - `scheduled_date` (DATE NOT NULL)
-  - `start_time` (TIME)
-  - `end_time` (TIME)
-  - `status` (TEXT NOT NULL DEFAULT `'active'` CHECK (`status IN ('active', 'completed')`))
-  - `completed_at` (TIMESTAMPTZ)
-  - `created_at` (TIMESTAMPTZ)
+#### `PATCH /api/tasks/[id]`
+- **Params**: `id` (UUID).
+- **Body**: Partial update (`title`, `points`, `scheduled_date`, `start_time`, `end_time`, `status`).
+- **RPC**: `update_task_secure(p_task_id, p_user_id, ...)`
+- **Anti-Cheat Point Reversal**:
+  - Allows editing both active and completed tasks.
+  - If points are reduced on a `'completed'` task or status is changed back to `'active'`, the difference is atomically reversed from `wallet_balance` (verifying `wallet_balance >= diff`), `lifetime_points`, and `daily_stats`.
+  - Logs a `reversal` entry in `wallet_ledger`.
 
-- **`wallet_ledger`**:
-  - `id` (UUID PK DEFAULT `gen_random_uuid()`)
-  - `user_id` (UUID FK references `auth.users(id)` ON DELETE CASCADE)
-  - `type` (TEXT NOT NULL)
-  - `amount` (INT NOT NULL)
-  - `balance_after` (INT NOT NULL CHECK (`balance_after >= 0`))
-  - `note` (TEXT)
-  - `created_at` (TIMESTAMPTZ)
-
-- **`inventory`**:
-  - `id` (UUID PK DEFAULT `gen_random_uuid()`)
-  - `user_id` (UUID FK references `auth.users(id)` ON DELETE CASCADE)
-  - `minutes` (INT NOT NULL CHECK (`minutes > 0`))
-  - `points_paid` (INT NOT NULL CHECK (`points_paid >= 0`))
-  - `status` (TEXT NOT NULL DEFAULT `'available'` CHECK (`status IN ('available', 'used')`))
-  - `created_at` (TIMESTAMPTZ)
-
-- **`active_sessions`**:
-  - `id` (UUID PK DEFAULT `gen_random_uuid()`)
-  - `user_id` (UUID FK references `auth.users(id)` ON DELETE CASCADE)
-  - `started_at` (TIMESTAMPTZ NOT NULL)
-  - `ends_at` (TIMESTAMPTZ NOT NULL)
-  - `total_minutes` (INT NOT NULL CHECK (`total_minutes > 0`))
-  - `points_paid` (INT NOT NULL CHECK (`points_paid >= 0`))
-  - `status` (TEXT NOT NULL DEFAULT `'running'` CHECK (`status IN ('running', 'completed', 'cancelled')`))
-  - `created_at` (TIMESTAMPTZ)
-
-- **`daily_stats`**:
-  - `user_id` (UUID FK references `auth.users(id)` ON DELETE CASCADE)
-  - `stat_date` (DATE NOT NULL)
-  - `points_earned` (INT NOT NULL DEFAULT 0 CHECK (`points_earned >= 0`))
-  - `target_met` (BOOLEAN GENERATED ALWAYS AS (`points_earned >= 40`) STORED)
-  - `PRIMARY KEY (user_id, stat_date)`
-
-### 2. Strict Row Level Security (RLS) Rules
-
-- **SELECT**: Authenticated users can only read rows where `auth.uid() = user_id` (or `id` on `profiles`).
-- **NO Direct INSERT / UPDATE / DELETE**:
-  - `wallet_ledger`: Zero INSERT/UPDATE/DELETE policies for authenticated users.
-  - `daily_stats`: Zero INSERT/UPDATE/DELETE policies for authenticated users.
-  - `inventory`: Zero INSERT/UPDATE/DELETE policies for authenticated users.
-  - `active_sessions`: Zero INSERT/UPDATE/DELETE policies for authenticated users.
-  - `profiles`: Balance, lifetime points, level, and bonus dates are strictly read-only for clients.
-  - `tasks`: Authenticated users can only insert or update active task metadata. Setting `status = 'completed'` directly from client is blocked so users cannot counterfeit points.
-
-### 3. Atomic Stored Procedures (RPC Functions)
-
-All point transfers, reward unlocks, and sessions run exclusively through server-side ACID procedures:
-1. `complete_task_secure(p_task_id, p_user_id)`:
-   Locks the task, verifies ownership and non-completed status, marks it completed, increments `wallet_balance` and `lifetime_points`, updates level (`Beginner` -> `Pro` -> `Master`), appends to `wallet_ledger`, and updates `daily_stats`.
-2. `purchase_reward_secure(p_user_id, p_minutes, p_cost)`:
-   Locks user profile, validates balance, deducts points, logs to `wallet_ledger`, and grants item into `inventory`.
-3. `start_session_secure(p_user_id, p_inventory_id)`:
-   Validates inventory voucher, transitions to `'used'`, and records timed session into `active_sessions`.
-4. `claim_daily_bonus_secure(p_user_id, p_bonus_points)`:
-   Verifies `last_bonus_date <> CURRENT_DATE`, adds bonus points, updates ledger and daily stats.
+#### `DELETE /api/tasks/[id]`
+- **Params**: `id` (UUID).
+- **RPC**: `delete_task_secure(p_task_id, p_user_id)`
+- **Anti-Cheat Point Reversal**:
+  - If a `'completed'` task is deleted, reverses its points from `wallet_balance` (checks non-negative balance), `lifetime_points`, and `daily_stats`.
+  - Logs a `reversal` entry in `wallet_ledger`.
 
 ---
 
-## 🚀 Getting Started
+### 2. Reward Economy & Inventory APIs
 
-### 1. Environment Configuration
+#### `POST /api/rewards/unlock`
+- **Body**: `{ minutes: number (> 0), mode: 'instant' | 'inventory' }`
+- **RPC**: `unlock_reward_secure(p_user_id, p_minutes, p_mode)`
+- **Pricing & Bulk Discount**:
+  - Base rate: `1 point = 1 minute`.
+  - If `minutes >= 60`: **50% bulk discount** $\to$ `points_paid = CEIL(minutes * 0.5)`.
+    - *30 mins = 30 pts*
+    - *60 mins = 30 pts (50% off)*
+    - *120 mins = 60 pts (50% off)*
+- **Anti-Cheat Row Locking**:
+  - Locks profile, checks `wallet_balance >= points_paid`, debits balance, and logs `reward_spend` in `wallet_ledger`.
+  - If `mode === 'inventory'`: Inserts item into `inventory` (`status = 'available'`).
+  - If `mode === 'instant'`: Verifies no other running session exists, then starts a new row in `active_sessions` (`started_at = NOW()`, `ends_at = NOW() + make_interval(mins => minutes)`).
 
-Copy `.env.example` to `.env.local` and add your Supabase credentials:
+#### `POST /api/inventory/[id]/use`
+- **Params**: `id` (UUID).
+- **RPC**: `use_inventory_secure(p_user_id, p_inventory_id)`
+- **Logic**:
+  - Locks voucher row, verifies `status = 'available'`.
+  - Verifies no other running session exists (auto-expires any old session if `NOW() >= ends_at`).
+  - Marks voucher `'used'` and inserts into `active_sessions` (`status = 'running'`).
 
-```bash
-cp .env.example .env.local
-```
+---
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-supabase-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
-```
+### 3. Anti-Cheat Timer, Top-Up & Smart Refund APIs
 
-### 2. Run Database Migration in Supabase
+#### `GET /api/sessions/active`
+- **RPC**: `get_active_session_secure(p_user_id)`
+- **Server Clock Synchronization**:
+  - Fetches the user's running session.
+  - If `NOW() >= ends_at`, automatically marks session `'completed'` in the database and returns `{ session: null }`.
+  - Computes `remaining_seconds = GREATEST(0, EXTRACT(EPOCH FROM (ends_at - NOW())))`.
+  - **The timer never pauses** when the browser is closed or backgrounded.
 
-Open your Supabase Project Dashboard -> **SQL Editor**, and run the SQL migration located at:
-`supabase/schema.sql`
+#### `POST /api/sessions/top-up`
+- **Body**: `{ sessionId: string (UUID), extraMinutes: number (> 0) }`
+- **RPC**: `top_up_session_secure(p_user_id, p_session_id, p_extra_minutes)`
+- **Pricing**: Applies the same **50% discount** if `extraMinutes >= 60` (`cost = CEIL(extraMinutes * 0.5)`).
+- **Logic**: Deducts points from `wallet_balance`, extends `ends_at = ends_at + make_interval(mins => extraMinutes)`, increments `total_minutes` and `points_paid`, and logs `top_up` in `wallet_ledger`.
 
-### 3. Run Development Server
+#### `POST /api/sessions/cancel`
+- **Body**: `{ sessionId: string (UUID) }`
+- **RPC**: `cancel_session_secure(p_user_id, p_session_id)`
+- **Smart Refund Formula**:
+  - Computes `elapsed_seconds = EXTRACT(EPOCH FROM (NOW() - started_at))`
+  - Computes `remaining_seconds = GREATEST(0, EXTRACT(EPOCH FROM (ends_at - NOW())))`
+  - **Grace Period**: If `elapsed_seconds < 120` (within 2 minutes of start), grants **100% full refund** (`refund_points = session.points_paid`).
+  - **Pro-Rata Refund**: If `elapsed_seconds >= 120` and `remaining_seconds > 0`:
+    $$\text{refund\_points} = \left\lfloor \text{points\_paid} \times \left(\frac{\text{remaining\_seconds}}{\text{total\_minutes} \times 60}\right) \right\rfloor$$
+  - Marks session `'cancelled'`.
+  - Credits `refund_points` back to `wallet_balance` and logs `session_refund` in `wallet_ledger`.
 
-```bash
-npm run dev
-```
+---
 
-Visit [http://localhost:3000](http://localhost:3000) to access Taskify.
+## 🔒 Row Level Security (RLS) & Anti-Cheat Summary
+
+| Table | SELECT | INSERT | UPDATE | DELETE | Mutated By |
+|---|---|---|---|---|---|
+| `profiles` | `auth.uid() = id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
+| `tasks` | `auth.uid() = user_id` | Active only | Active only (no status='completed') | Active only | Client (active) & Service Role (completed/reversals) |
+| `wallet_ledger` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
+| `inventory` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
+| `active_sessions` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
+| `daily_stats` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
+
+---
+
+## 🚀 Running the Project
+
+1. Run the migration script in your Supabase SQL Editor:
+   [`supabase/schema.sql`](file:///c:/Users/LENOVO/Desktop/TaskifyMain/supabase/schema.sql)
+2. Ensure environment variables are configured in `.env.local`:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://your-supabase-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+   NEXT_PUBLIC_SITE_URL=http://localhost:3000
+   ```
+3. Start the dev server:
+   ```bash
+   npm run dev
+   ```

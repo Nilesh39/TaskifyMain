@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     // Anti-Cheat: Execute atomic session start via Service Role
     const adminClient = createAdminClient()
 
-    const { data, error: rpcError } = await adminClient.rpc('start_session_secure', {
+    const { data, error: rpcError } = await adminClient.rpc('use_inventory_secure', {
       p_user_id: user.id,
       p_inventory_id: inventoryId,
     })

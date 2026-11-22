@@ -37,10 +37,10 @@ export async function POST(request: Request) {
     // Anti-Cheat: Execute atomic purchase via Service Role
     const adminClient = createAdminClient()
 
-    const { data, error: rpcError } = await adminClient.rpc('purchase_reward_secure', {
+    const { data, error: rpcError } = await adminClient.rpc('unlock_reward_secure', {
       p_user_id: user.id,
       p_minutes: minutes,
-      p_cost: cost,
+      p_mode: 'inventory',
     })
 
     if (rpcError) {

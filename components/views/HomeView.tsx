@@ -12,7 +12,8 @@ import {
   ShieldCheck, 
   Gift, 
   Calendar,
-  AlertCircle
+  AlertCircle,
+  Trash2
 } from 'lucide-react'
 import { Database } from '@/types/database.types'
 
@@ -25,6 +26,7 @@ interface HomeViewProps {
   tasks: Task[]
   dailyStats: DailyStat | null
   onTaskComplete: (taskId: string) => Promise<void>
+  onTaskDelete: (taskId: string) => Promise<void>
   onClaimBonus: () => Promise<void>
   onOpenCreateTask: () => void
   loading?: boolean
@@ -35,11 +37,13 @@ export function HomeView({
   tasks,
   dailyStats,
   onTaskComplete,
+  onTaskDelete,
   onClaimBonus,
   onOpenCreateTask,
   loading = false,
 }: HomeViewProps) {
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null)
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null)
   const [claimingBonus, setClaimingBonus] = useState(false)
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
 
@@ -52,13 +56,14 @@ export function HomeView({
   const completedToday = tasks.filter((t) => t.status === 'completed')
 
   const bonusClaimedToday = profile?.last_bonus_date === todayStr
+  const scheduledTodayCount = tasks.filter((t) => t.scheduled_date === todayStr).length
 
   const handleComplete = async (taskId: string) => {
     setCompletingTaskId(taskId)
     setFeedbackMsg(null)
     try {
       await onTaskComplete(taskId)
-      setFeedbackMsg('Quest completed! Points verified by atomic transaction.')
+      setFeedbackMsg('Quest completed! Points credited and logged in immutable ledger.')
       setTimeout(() => setFeedbackMsg(null), 3500)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Error completing quest'
@@ -68,12 +73,40 @@ export function HomeView({
     }
   }
 
+  const handleDelete = async (task: Task) => {
+    if (task.status === 'completed') {
+      if (
+        !confirm(
+          `Notice: This quest is COMPLETED. Deleting it will reverse ${task.points} points from your wallet and daily stats. Proceed?`
+        )
+      ) {
+        return
+      }
+    }
+
+    setDeletingTaskId(task.id)
+    try {
+      await onTaskDelete(task.id)
+      setFeedbackMsg(
+        task.status === 'completed'
+          ? `Quest deleted. Reversal of ${task.points} pts executed atomically.`
+          : 'Quest deleted successfully.'
+      )
+      setTimeout(() => setFeedbackMsg(null), 3500)
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Error deleting quest'
+      setFeedbackMsg(`Reversal error: ${message}`)
+    } finally {
+      setDeletingTaskId(null)
+    }
+  }
+
   const handleBonus = async () => {
     setClaimingBonus(true)
     setFeedbackMsg(null)
     try {
       await onClaimBonus()
-      setFeedbackMsg('Daily bonus of 15 pts secured!')
+      setFeedbackMsg('Daily bonus of 10-15 pts secured!')
       setTimeout(() => setFeedbackMsg(null), 3500)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Error claiming bonus'
@@ -95,6 +128,18 @@ export function HomeView({
           <button onClick={() => setFeedbackMsg(null)} className="text-slate-400 hover:text-white text-xs">
             ✕
           </button>
+        </div>
+      )}
+
+      {/* Daily Planning Bonus Notification Banner (5+ tasks for today) */}
+      {scheduledTodayCount >= 5 && !bonusClaimedToday && (
+        <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between shadow-lg">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Planning Milestone:</strong> You have {scheduledTodayCount} quests scheduled for today! +10 bonus pts will be automatically awarded on next quest creation or bonus claim.
+            </span>
+          </div>
         </div>
       )}
 
@@ -137,7 +182,7 @@ export function HomeView({
           {targetMet ? (
             <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              Target Met! Streak status locked in PostgreSQL.
+              Target Met! Streak status computed by PostgreSQL.
             </span>
           ) : (
             <span className="text-slate-400">
@@ -155,11 +200,11 @@ export function HomeView({
             <Gift className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white">Daily Check-In Reward</h3>
+            <h3 className="text-sm font-bold text-white">Daily Planning & Streak Bonus</h3>
             <p className="text-xs text-slate-400">
               {bonusClaimedToday
                 ? 'Claimed for today. Resets at 00:00 UTC.'
-                : 'Claim +15 bonus points to accelerate your unlocks.'}
+                : 'Schedule 5+ quests or claim daily check-in bonus.'}
             </p>
           </div>
         </div>
@@ -174,7 +219,7 @@ export function HomeView({
           }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
-          <span>{bonusClaimedToday ? 'Claimed' : claimingBonus ? 'Securing...' : 'Claim +15'}</span>
+          <span>{bonusClaimedToday ? 'Claimed' : claimingBonus ? 'Securing...' : 'Claim Bonus'}</span>
         </button>
       </div>
 
@@ -202,7 +247,7 @@ export function HomeView({
             <Trophy className="w-10 h-10 text-slate-600 mx-auto mb-3" />
             <h3 className="text-sm font-semibold text-white">No quests scheduled for today</h3>
             <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-              Create productivity quests with point rewards to start unlocking session rewards.
+              Schedule 5 quests to earn an automatic +10 daily planning bonus!
             </p>
             <button
               onClick={onOpenCreateTask}
@@ -217,6 +262,7 @@ export function HomeView({
             {todayTasks.map((task) => {
               const isCompleted = task.status === 'completed'
               const isProcessing = completingTaskId === task.id
+              const isDeleting = deletingTaskId === task.id
 
               return (
                 <div
@@ -294,6 +340,19 @@ export function HomeView({
                         {isProcessing ? 'Verifying...' : 'Complete'}
                       </button>
                     )}
+
+                    <button
+                      onClick={() => handleDelete(task)}
+                      disabled={isDeleting}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 transition active:scale-90"
+                      title={isCompleted ? 'Delete completed quest (reverses points)' : 'Delete quest'}
+                    >
+                      {isDeleting ? (
+                        <span className="w-3.5 h-3.5 border-2 border-red-400 border-t-transparent rounded-full animate-spin inline-block" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
+                    </button>
                   </div>
                 </div>
               )

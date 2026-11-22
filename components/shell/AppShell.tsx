@@ -15,10 +15,7 @@ import {
   Gamepad2, 
   Coins, 
   ShieldCheck, 
-  Sparkles, 
-  Plus, 
-  User,
-  Zap
+  Plus
 } from 'lucide-react'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -50,7 +47,7 @@ export function AppShell({
   const router = useRouter()
   const supabase = createClient()
 
-  // Persistent Tab Switcher State (Zero page reloads)
+  // Persistent Tab Switcher State (Zero full-page reloads)
   const [activeTab, setActiveTab] = useState<NavTab>('home')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -64,7 +61,7 @@ export function AppShell({
   const [ledger, setLedger] = useState<LedgerEntry[]>(initialLedger)
   const [currentUserEmail, setCurrentUserEmail] = useState<string | undefined>(userEmail)
 
-  // Fetch / Refresh data from Supabase
+  // Refresh data from Supabase
   const refreshData = useCallback(async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser()
@@ -85,11 +82,11 @@ export function AppShell({
         .from('tasks')
         .select('*')
         .eq('user_id', user.id)
+        .order('scheduled_date', { ascending: true })
         .order('created_at', { ascending: false })
       if (tasksData) setTasks(tasksData)
 
       // Fetch Daily Stats
-      const todayStr = new Date().toISOString().split('T')[0]
       const { data: statsData } = await supabase
         .from('daily_stats')
         .select('*')
@@ -105,18 +102,26 @@ export function AppShell({
         .order('created_at', { ascending: false })
       if (invData) setInventory(invData)
 
-      // Fetch Active Sessions
-      const { data: sessionData } = await supabase
-        .from('active_sessions')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('status', 'running')
-        .order('created_at', { ascending: false })
-        .limit(1)
-      if (sessionData && sessionData.length > 0) {
-        setActiveSession(sessionData[0])
-      } else {
-        setActiveSession(null)
+      // Fetch Active Session via server route for anti-cheat expiry check
+      try {
+        const sessionRes = await fetch('/api/sessions/active')
+        if (sessionRes.ok) {
+          const sessionJson = await sessionRes.json()
+          setActiveSession(sessionJson.session || null)
+        }
+      } catch {
+        // Fallback to direct select
+        const { data: sessionData } = await supabase
+          .from('active_sessions')
+          .select('*')
+          .eq('user_id', user.id)
+          .eq('status', 'running')
+          .limit(1)
+        if (sessionData && sessionData.length > 0) {
+          setActiveSession(sessionData[0])
+        } else {
+          setActiveSession(null)
+        }
       }
 
       // Fetch Ledger
@@ -127,7 +132,7 @@ export function AppShell({
         .order('created_at', { ascending: false })
       if (ledgerData) setLedger(ledgerData)
     } catch (e) {
-      console.warn('Using client state or initial demo state:', e)
+      console.warn('Refresh notice (using local/demo state):', e)
     }
   }, [supabase])
 
@@ -135,16 +140,56 @@ export function AppShell({
     refreshData()
   }, [refreshData])
 
-  // Get current today stat
+  // Periodic active session check
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (activeSession && activeSession.status === 'running') {
+        refreshData()
+      }
+    }, 15000)
+    return () => clearInterval(timer)
+  }, [activeSession, refreshData])
+
   const todayStr = new Date().toISOString().split('T')[0]
   const todayStat = dailyStats.find((s) => s.stat_date === todayStr) || null
 
-  // 1. Task Completion (Secure Server-Side API)
-  const handleTaskComplete = async (taskId: string) => {
-    const res = await fetch('/api/tasks/complete', {
+  // 1. Task Creation (POST /api/tasks with Daily Planning Bonus check)
+  const handleTaskCreated = async (newTask: {
+    title: string
+    points: number
+    scheduledDate: string
+    startTime?: string
+    endTime?: string
+  }) => {
+    const res = await fetch('/api/tasks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ taskId }),
+      body: JSON.stringify({
+        title: newTask.title,
+        points: newTask.points,
+        scheduled_date: newTask.scheduledDate,
+        start_time: newTask.startTime || null,
+        end_time: newTask.endTime || null,
+      }),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to create task')
+    }
+
+    if (json.bonus_awarded) {
+      alert(`🎉 Milestone Unlocked: +${json.bonus_points} Daily Planning Bonus points awarded for scheduling 5+ quests today!`)
+    }
+
+    await refreshData()
+  }
+
+  // 2. Task Completion (POST /api/tasks/[id]/complete)
+  const handleTaskComplete = async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
     })
 
     const json = await res.json()
@@ -152,11 +197,88 @@ export function AppShell({
       throw new Error(json.error || 'Failed to complete task')
     }
 
-    // Refresh data atomically
     await refreshData()
   }
 
-  // 2. Claim Daily Bonus (Secure Server-Side API)
+  // 3. Task Deletion (DELETE /api/tasks/[id] with reversal)
+  const handleTaskDelete = async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: 'DELETE',
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to delete task')
+    }
+
+    await refreshData()
+  }
+
+  // 4. Reward Unlock (POST /api/rewards/unlock)
+  const handleUnlockReward = async (minutes: number, mode: 'instant' | 'inventory') => {
+    const res = await fetch('/api/rewards/unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minutes, mode }),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to unlock reward')
+    }
+
+    await refreshData()
+  }
+
+  // 5. Use Inventory Voucher (POST /api/inventory/[id]/use)
+  const handleUseInventory = async (inventoryId: string) => {
+    const res = await fetch(`/api/inventory/${inventoryId}/use`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to activate voucher')
+    }
+
+    await refreshData()
+  }
+
+  // 6. Top-Up Active Session (POST /api/sessions/top-up)
+  const handleTopUpSession = async (sessionId: string, extraMinutes: number) => {
+    const res = await fetch('/api/sessions/top-up', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, extraMinutes }),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to top up session')
+    }
+
+    await refreshData()
+  }
+
+  // 7. Cancel Session with Smart Refund (POST /api/sessions/cancel)
+  const handleCancelSession = async (sessionId: string) => {
+    const res = await fetch('/api/sessions/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    })
+
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to cancel session')
+    }
+
+    await refreshData()
+    return { refundPoints: json.refund_points }
+  }
+
+  // 8. Daily Bonus Manual Claim
   const handleClaimBonus = async () => {
     const res = await fetch('/api/daily-bonus', {
       method: 'POST',
@@ -171,61 +293,7 @@ export function AppShell({
     await refreshData()
   }
 
-  // 3. Purchase Reward (Secure Server-Side API)
-  const handlePurchaseReward = async (minutes: number, cost: number) => {
-    const res = await fetch('/api/rewards/purchase', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ minutes, cost }),
-    })
-
-    const json = await res.json()
-    if (!res.ok) {
-      throw new Error(json.error || 'Failed to purchase reward')
-    }
-
-    await refreshData()
-  }
-
-  // 4. Start Session (Secure Server-Side API)
-  const handleStartSession = async (inventoryId: string) => {
-    const res = await fetch('/api/sessions/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ inventoryId }),
-    })
-
-    const json = await res.json()
-    if (!res.ok) {
-      throw new Error(json.error || 'Failed to start session')
-    }
-
-    await refreshData()
-  }
-
-  // 5. Create New Quest
-  const handleTaskCreated = async (newTask: {
-    title: string
-    points: number
-    scheduledDate: string
-    startTime?: string
-    endTime?: string
-  }) => {
-    const res = await fetch('/api/tasks/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newTask),
-    })
-
-    const json = await res.json()
-    if (!res.ok) {
-      throw new Error(json.error || 'Failed to create task')
-    }
-
-    await refreshData()
-  }
-
-  // 6. Sign Out
+  // 9. Sign Out
   const handleSignOut = async () => {
     await supabase.auth.signOut()
     router.push('/login')
@@ -238,10 +306,9 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-[#090b10] text-slate-100 flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
-      {/* Persistent Top Gamer Header */}
+      {/* Top Header */}
       <header className="sticky top-0 z-40 bg-[#0c0f18]/90 backdrop-blur-md border-b border-[#1e263d] px-4 py-3">
         <div className="max-w-md mx-auto flex items-center justify-between">
-          {/* Brand Logo & Rank */}
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30">
               <Gamepad2 className="w-5 h-5" />
@@ -255,12 +322,11 @@ export function AppShell({
               </div>
               <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-medium">
                 <ShieldCheck className="w-3 h-3" />
-                <span>Anti-Cheat RLS Guarded</span>
+                <span>Anti-Cheat Economy Engine</span>
               </div>
             </div>
           </div>
 
-          {/* Quick Wallet Points Pill */}
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('store')}
@@ -282,7 +348,7 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main View Container (Switches views without full page reloads) */}
+      {/* Main Content Area */}
       <main className="flex-1 w-full max-w-md mx-auto px-4 pt-4">
         {activeTab === 'home' && (
           <HomeView
@@ -290,6 +356,7 @@ export function AppShell({
             tasks={tasks}
             dailyStats={todayStat}
             onTaskComplete={handleTaskComplete}
+            onTaskDelete={handleTaskDelete}
             onClaimBonus={handleClaimBonus}
             onOpenCreateTask={() => setIsCreateModalOpen(true)}
             loading={loading}
@@ -309,8 +376,10 @@ export function AppShell({
             profile={profile}
             inventory={inventory}
             activeSession={activeSession}
-            onPurchaseReward={handlePurchaseReward}
-            onStartSession={handleStartSession}
+            onUnlockReward={handleUnlockReward}
+            onUseInventory={handleUseInventory}
+            onTopUpSession={handleTopUpSession}
+            onCancelSession={handleCancelSession}
           />
         )}
 

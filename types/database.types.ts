@@ -10,6 +10,14 @@ export type UserLevel = 'Beginner' | 'Pro' | 'Master'
 export type TaskStatus = 'active' | 'completed'
 export type InventoryStatus = 'available' | 'used'
 export type SessionStatus = 'running' | 'completed' | 'cancelled'
+export type LedgerType =
+  | 'login_bonus'
+  | 'task_earn'
+  | 'reversal'
+  | 'reward_spend'
+  | 'top_up'
+  | 'session_refund'
+  | 'daily_bonus'
 
 export interface Database {
   public: {
@@ -197,6 +205,23 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      calculate_level: {
+        Args: {
+          p_lifetime_points: number
+        }
+        Returns: string
+      }
+      create_task_with_bonus: {
+        Args: {
+          p_user_id: string
+          p_title: string
+          p_points: number
+          p_scheduled_date: string
+          p_start_time?: string | null
+          p_end_time?: string | null
+        }
+        Returns: Json
+      }
       complete_task_secure: {
         Args: {
           p_task_id: string
@@ -204,18 +229,59 @@ export interface Database {
         }
         Returns: Json
       }
-      purchase_reward_secure: {
+      update_task_secure: {
         Args: {
+          p_task_id: string
           p_user_id: string
-          p_minutes: number
-          p_cost: number
+          p_title?: string | null
+          p_points?: number | null
+          p_scheduled_date?: string | null
+          p_start_time?: string | null
+          p_end_time?: string | null
+          p_status?: string | null
         }
         Returns: Json
       }
-      start_session_secure: {
+      delete_task_secure: {
+        Args: {
+          p_task_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      unlock_reward_secure: {
+        Args: {
+          p_user_id: string
+          p_minutes: number
+          p_mode: string
+        }
+        Returns: Json
+      }
+      use_inventory_secure: {
         Args: {
           p_user_id: string
           p_inventory_id: string
+        }
+        Returns: Json
+      }
+      get_active_session_secure: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      top_up_session_secure: {
+        Args: {
+          p_user_id: string
+          p_session_id: string
+          p_extra_minutes: number
+        }
+        Returns: Json
+      }
+      cancel_session_secure: {
+        Args: {
+          p_user_id: string
+          p_session_id: string
         }
         Returns: Json
       }

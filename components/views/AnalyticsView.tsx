@@ -34,22 +34,23 @@ export function AnalyticsView({
   const lifetimePoints = profile?.lifetime_points ?? 0
   const level = profile?.level ?? 'Beginner'
 
-  // Calculate level progress
-  let nextThreshold = 200
+  // Calculate level progress based on Phase 2 thresholds:
+  // 0-500: 'Beginner', 501-2000: 'Pro', 2001+: 'Master'
+  let nextThreshold = 500
   let currentLevelMin = 0
   let nextLevelName = 'Pro'
 
   if (level === 'Beginner') {
-    nextThreshold = 200
+    nextThreshold = 500
     currentLevelMin = 0
     nextLevelName = 'Pro'
   } else if (level === 'Pro') {
-    nextThreshold = 500
-    currentLevelMin = 200
+    nextThreshold = 2000
+    currentLevelMin = 500
     nextLevelName = 'Master'
   } else {
-    nextThreshold = 1000
-    currentLevelMin = 500
+    nextThreshold = 5000
+    currentLevelMin = 2000
     nextLevelName = 'Grandmaster'
   }
 
