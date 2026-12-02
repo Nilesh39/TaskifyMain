@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, formatAuthError } from '@/lib/supabase/client'
 import { 
   ShieldCheck, 
   Lock, 
@@ -55,8 +55,7 @@ function LoginForm() {
         router.refresh()
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to sign in'
-      setErrorMsg(message)
+      setErrorMsg(formatAuthError(err, 'Failed to sign in'))
     } finally {
       setLoading(false)
     }
@@ -85,8 +84,7 @@ function LoginForm() {
         throw error
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Google OAuth failed'
-      setErrorMsg(message)
+      setErrorMsg(formatAuthError(err, 'Google OAuth failed'))
       setLoading(false)
     }
   }

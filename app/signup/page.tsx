@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
+import { createClient, formatAuthError } from '@/lib/supabase/client'
 import { 
   ShieldCheck, 
   Lock, 
@@ -73,8 +73,7 @@ function SignupForm() {
         )
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Registration failed'
-      setErrorMsg(message)
+      setErrorMsg(formatAuthError(err, 'Registration failed'))
     } finally {
       setLoading(false)
     }
@@ -103,8 +102,7 @@ function SignupForm() {
         throw error
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Google OAuth failed'
-      setErrorMsg(message)
+      setErrorMsg(formatAuthError(err, 'Google OAuth failed'))
       setLoading(false)
     }
   }
