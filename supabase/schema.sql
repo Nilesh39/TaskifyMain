@@ -130,6 +130,12 @@ CREATE TRIGGER on_auth_user_created
     AFTER INSERT ON auth.users
     FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- Backfill profiles for any users created before this migration
+INSERT INTO public.profiles (id, wallet_balance, lifetime_points, level, created_at, updated_at)
+SELECT id, 0, 0, 'Beginner', timezone('utc'::text, now()), timezone('utc'::text, now())
+FROM auth.users
+ON CONFLICT (id) DO NOTHING;
+
 -- ------------------------------------------------------------------------------
 -- 9. STRICT ANTI-CHEAT ROW LEVEL SECURITY (RLS) POLICIES
 -- ------------------------------------------------------------------------------
