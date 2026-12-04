@@ -11,23 +11,30 @@ import {
   Plus, 
   Bell, 
   BellOff, 
-  CheckCircle2, 
-  Circle, 
-  Trophy, 
+  CheckCircle2,
+  Circle,
+  Trophy,
   Sparkles,
   Info,
-  ShieldCheck
+  ShieldCheck,
+  Edit2,
+  Trash2,
+  Check,
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
+import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
 
 type Task = Database['public']['Tables']['tasks']['Row']
 
 export function CalendarView() {
-  const { tasks, completeTask, notificationsEnabled, toggleNotifications } = useTaskify()
+  const { tasks, completeTask, deleteTask, notificationsEnabled, toggleNotifications } = useTaskify()
   const localToday = getLocalTodayDateString()
 
   const [selectedDate, setSelectedDate] = useState<string>(localToday)
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
+  const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
+  const [taskToDelete, setTaskToDelete] = useState<Task | null>(null)
+  const [completingTaskId, setCompletingTaskId] = useState<string | null>(null)
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(new Date())
 
   // Generate Month Matrix
@@ -59,6 +66,25 @@ export function CalendarView() {
   const isPastDate = selectedDate < localToday
   const isTodaySelected = selectedDate === localToday
 
+  const handleComplete = async (taskId: string) => {
+    setCompletingTaskId(taskId)
+    try {
+      await completeTask(taskId)
+    } finally {
+      setCompletingTaskId(null)
+    }
+  }
+
+  const handleOpenNew = () => {
+    setTaskToEdit(null)
+    setIsTaskModalOpen(true)
+  }
+
+  const handleEdit = (task: Task) => {
+    setTaskToEdit(task)
+    setIsTaskModalOpen(true)
+  }
+
   return (
     <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
       {/* Header (Mobile full title, Desktop action bar) */}
@@ -79,7 +105,7 @@ export function CalendarView() {
         </div>
 
         <button
-          onClick={() => setIsTaskModalOpen(true)}
+          onClick={handleOpenNew}
           className="inline-flex items-center gap-1.5 py-1.5 lg:py-2 px-3 lg:px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition shadow-md shadow-cyan-600/25 active:scale-95"
         >
           <Plus className="w-4 h-4" />
@@ -277,7 +303,7 @@ export function CalendarView() {
                   Schedule quests in advance to plan out your weekly productivity targets.
                 </p>
                 <button
-                  onClick={() => setIsTaskModalOpen(true)}
+                  onClick={handleOpenNew}
                   className="mt-3 inline-flex items-center gap-1.5 py-1.5 px-3.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -288,17 +314,18 @@ export function CalendarView() {
               <div className="space-y-2.5 lg:max-h-[420px] lg:overflow-y-auto lg:pr-1">
                 {tasksForSelectedDate.map((task) => {
                   const isCompleted = task.status === 'completed'
+                  const isCompleting = completingTaskId === task.id
 
                   return (
                     <div
                       key={task.id}
-                      className={`p-4 rounded-2xl border transition-all ${
+                      className={`p-3.5 sm:p-4 rounded-2xl border transition-all ${
                         isCompleted
-                          ? 'bg-[#0e111a]/60 border-[#1a2033] opacity-60'
+                          ? 'bg-[#0e111a]/60 border-[#1a2033] opacity-75'
                           : 'bg-[#111522] hover:bg-[#141928] border-[#1e263d]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <div
                             className={`p-2 rounded-xl shrink-0 ${
@@ -310,15 +337,15 @@ export function CalendarView() {
                             {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
                           </div>
 
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <h4
                               className={`text-sm font-semibold truncate ${
-                                isCompleted ? 'line-through text-slate-500' : 'text-white'
+                                isCompleted ? 'line-through text-slate-400' : 'text-white'
                               }`}
                             >
                               {task.title}
                             </h4>
-                            <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
+                            <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
                               <span className="font-mono text-cyan-300">
                                 {task.start_time ? task.start_time.slice(0, 5) : 'Flexible'}
                                 {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
@@ -330,10 +357,47 @@ export function CalendarView() {
                           </div>
                         </div>
 
-                        <div className="shrink-0 text-right">
+                        <div className="flex items-center justify-end gap-1.5 shrink-0 pl-10 sm:pl-0">
                           <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
                             +{task.points} pts
                           </span>
+
+                          {!isCompleted && isTodaySelected && (
+                            <button
+                              type="button"
+                              onClick={() => handleComplete(task.id)}
+                              disabled={isCompleting}
+                              className="py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition flex items-center gap-1 active:scale-95 disabled:opacity-50"
+                              title="Complete quest"
+                            >
+                              {isCompleting ? (
+                                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                              ) : (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Done</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(task)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 transition"
+                            title="Edit quest"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setTaskToDelete(task)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition"
+                            title="Delete quest"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -347,8 +411,24 @@ export function CalendarView() {
 
       <TaskModal
         isOpen={isTaskModalOpen}
-        onClose={() => setIsTaskModalOpen(false)}
+        onClose={() => {
+          setIsTaskModalOpen(false)
+          setTaskToEdit(null)
+        }}
+        taskToEdit={taskToEdit}
         defaultDate={selectedDate}
+      />
+
+      <ConfirmReversalModal
+        isOpen={Boolean(taskToDelete)}
+        task={taskToDelete}
+        onClose={() => setTaskToDelete(null)}
+        onConfirm={async () => {
+          if (taskToDelete) {
+            await deleteTask(taskToDelete.id)
+            setTaskToDelete(null)
+          }
+        }}
       />
     </div>
   )

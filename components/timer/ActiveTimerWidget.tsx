@@ -1,29 +1,51 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useTaskify } from '@/lib/taskify-context'
 import { Gamepad2, PlusCircle, XCircle, ShieldCheck } from 'lucide-react'
 import { TopUpModal } from '@/components/modals/TopUpModal'
 import { CancelSessionModal } from '@/components/modals/CancelSessionModal'
+
+const DEFAULT_PAGE_TITLE = 'Taskify | Gamified Anti-Cheat Productivity'
+
+function formatClock(totalSecs: number): string {
+  if (totalSecs <= 0) return '00:00:00'
+  const hours = Math.floor(totalSecs / 3600)
+  const mins = Math.floor((totalSecs % 3600) / 60)
+  const secs = totalSecs % 60
+  return `${hours.toString().padStart(2, '0')}:${mins
+    .toString()
+    .padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+}
 
 export function ActiveTimerWidget() {
   const { activeSession, remainingSeconds, isSessionRunning } = useTaskify()
   const [isTopUpOpen, setIsTopUpOpen] = useState(false)
   const [isCancelOpen, setIsCancelOpen] = useState(false)
 
+  // Reflect live countdown in browser tab title
+  useEffect(() => {
+    if (isSessionRunning && activeSession && remainingSeconds > 0) {
+      const hours = Math.floor(remainingSeconds / 3600)
+      const mins = Math.floor((remainingSeconds % 3600) / 60)
+      const secs = remainingSeconds % 60
+      const compact =
+        hours > 0
+          ? `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+          : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+      document.title = `🎮 ${compact} | Taskify`
+    } else {
+      document.title = DEFAULT_PAGE_TITLE
+    }
+
+    return () => {
+      document.title = DEFAULT_PAGE_TITLE
+    }
+  }, [isSessionRunning, activeSession, remainingSeconds])
+
   if (!isSessionRunning || !activeSession) return null
 
-  // Format seconds into HH:MM:SS
-  const formatTime = (totalSecs: number) => {
-    if (totalSecs <= 0) return '00:00:00'
-    const hours = Math.floor(totalSecs / 3600)
-    const mins = Math.floor((totalSecs % 3600) / 60)
-    const secs = totalSecs % 60
-
-    return `${hours.toString().padStart(2, '0')}:${mins
-      .toString()
-      .padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-  }
+  const formatTime = formatClock
 
   return (
     <>

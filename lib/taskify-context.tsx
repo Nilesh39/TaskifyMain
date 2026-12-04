@@ -10,6 +10,7 @@ import React, {
   ReactNode,
 } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { playChime } from '@/lib/sound'
 import { Database } from '@/types/database.types'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -168,11 +169,22 @@ export function TaskifyProvider({
         setRemainingSeconds(diffSecs)
       } else {
         if (activeSessionRef.current) {
+          playChime('session-end')
           addToast({
             title: 'Session Concluded',
-            message: 'Your active session has concluded.',
+            message: 'Your gaming pass has ended. Complete quests to unlock more time!',
             type: 'info',
           })
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification('Gaming Pass Concluded | Taskify', {
+                body: 'Your active pass has ended. Time to get back to focus!',
+                icon: '/favicon.ico',
+              })
+            } catch {
+              // Ignore notification fallback errors
+            }
+          }
         }
         setActiveSession(null)
         setRemainingSeconds(0)
@@ -347,28 +359,44 @@ export function TaskifyProvider({
       const currentMinutes = String(now.getMinutes()).padStart(2, '0')
       const currentTimeStr = `${currentHours}:${currentMinutes}`
 
+      const triggerReminder = (title: string, body: string) => {
+        playChime('alert')
+        if (notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(title, {
+              body,
+              icon: '/favicon.ico',
+            })
+            return
+          } catch {
+            // Fall through to in-app toast
+          }
+        }
+        addToast({ title, message: body, type: 'info' })
+      }
+
       todayActiveTasks.forEach((task) => {
-        if (!task.start_time) return
-        const startTimeStr = task.start_time.slice(0, 5)
+        if (task.start_time) {
+          const startTimeStr = task.start_time.slice(0, 5)
+          const startKey = `start_${task.id}_${startTimeStr}`
+          if (currentTimeStr === startTimeStr && !notifiedTasksRef.current.has(startKey)) {
+            notifiedTasksRef.current.add(startKey)
+            triggerReminder(
+              `Quest Starting: ${task.title}`,
+              `Scheduled for ${startTimeStr}. Complete it to earn +${task.points} pts!`
+            )
+          }
+        }
 
-        const notificationKey = `start_${task.id}_${startTimeStr}`
-        if (currentTimeStr === startTimeStr && !notifiedTasksRef.current.has(notificationKey)) {
-          notifiedTasksRef.current.add(notificationKey)
-
-          const title = `Quest Starting: ${task.title}`
-          const body = `Scheduled for ${startTimeStr}. Complete it to earn +${task.points} pts!`
-
-          if (notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
-            try {
-              new Notification(title, {
-                body,
-                icon: '/favicon.ico',
-              })
-            } catch {
-              addToast({ title, message: body, type: 'info' })
-            }
-          } else {
-            addToast({ title, message: body, type: 'info' })
+        if (task.end_time) {
+          const endTimeStr = task.end_time.slice(0, 5)
+          const endKey = `end_${task.id}_${endTimeStr}`
+          if (currentTimeStr === endTimeStr && !notifiedTasksRef.current.has(endKey)) {
+            notifiedTasksRef.current.add(endKey)
+            triggerReminder(
+              `Quest Time Up: ${task.title}`,
+              `Focus block ended at ${endTimeStr}. Mark complete to claim +${task.points} pts!`
+            )
           }
         }
       })
