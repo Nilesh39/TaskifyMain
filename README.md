@@ -1,7 +1,8 @@
-# Taskify - Gamified Anti-Cheat Productivity Web App
+# Taskify — Gamified Anti-Cheat Productivity Web App & PWA
 
-A gamified productivity platform with PostgreSQL anti-cheat security, daily goals (40 pts benchmark), immutable financial/points ledger, verifiable reward economy, monthly analytics with streaks, AI task breakdown, and offline JSON export.
+**Taskify** is a full-stack gamified productivity platform built with **Next.js 16 (App Router)**, **Supabase (PostgreSQL + Auth + Row Level Security + Realtime)**, **Tailwind CSS**, **Recharts**, and **Google Gemini 2.5 Flash**. Users earn verifiable points from scheduled quests, hit a daily **40-point benchmark**, unlock time-gated gaming/entertainment passes with **50% bulk discounts**, track streaks, and install the app as a mobile/desktop **PWA**.
 
+- **Live Deployment**: https://taskify-main-ten.vercel.app
 - **Vercel Project**: https://vercel.com/nilesh39s-projects/taskify-main
 - **GitHub Repository**: https://github.com/Nilesh39/TaskifyMain
 
@@ -9,13 +10,82 @@ A gamified productivity platform with PostgreSQL anti-cheat security, daily goal
 
 ## 🛠️ Tech Stack
 
-- **Framework**: Next.js 16 (App Router), React 19, TypeScript
-- **Styling**: Tailwind CSS (Default Dark Mode with Neon/Gaming accents)
-- **Data Visualization**: Recharts (Monthly progress bar chart with 40-pt reference benchmark)
-- **AI Integration**: Google Gemini API (`gemini-2.5-flash`) via secure server-side route with rate limiting & heuristic fallback
-- **Validation**: Zod v4 (strict input validation on every API endpoint)
-- **Database & Auth**: PostgreSQL via Supabase (Auth + Database + Row Level Security)
-- **Security Engine**: Supabase Service Role client executing atomic PostgreSQL stored procedures (`SECURITY DEFINER`) with `SELECT ... FOR UPDATE` row locking to prevent double-spending and race conditions.
+- **Framework**: Next.js 16.4 (App Router, Turbopack, `proxy.ts` session handling), React 19, TypeScript
+- **Styling**: Tailwind CSS v4 (Dark Mode default with custom neon/gaming animations in `app/globals.css`)
+- **Database, Auth & Realtime**: PostgreSQL via Supabase (Email/Password + Google OAuth, strict RLS, Realtime `postgres_changes`)
+- **Anti-Cheat Security Engine**: Supabase Service Role client executing atomic PostgreSQL stored procedures (`SECURITY DEFINER`) with `SELECT ... FOR UPDATE` row locking
+- **Validation**: Zod v4 (`lib/api-helpers.ts`) across API routes
+- **AI Integration**: Google Gemini 2.5 Flash (`gemini-2.5-flash` via server-side `x-goog-api-key` header) with per-user sliding-window rate limiting and heuristic fallback
+- **Charts**: Recharts (Monthly progress bar chart with 40-pt reference line and green/red status bars)
+- **PWA**: Web App Manifest (`public/manifest.json`), PNG icons, Service Worker (`public/sw.js`), and cross-platform install triggers
+
+---
+
+## ✨ Complete Feature Set
+
+### 1. Authentication & Security (`proxy.ts`)
+- Email/Password and Google OAuth authentication (`app/login/page.tsx`, `app/signup/page.tsx`, `app/auth/callback/route.ts`).
+- Next.js 16 **`proxy.ts`** (`lib/supabase/middleware.ts`) protects private routes, bypasses redundant checks when no auth cookie is present or on API routes (which validate JWT independently), and excludes static PWA assets (`manifest.json`, `sw.js`, icons).
+- Actionable auth error hints (`formatAuthError` in `lib/supabase/client.ts`).
+
+### 2. Separate Laptop & Mobile UI Shells
+- **Laptop / Desktop (`lg:` ≥ 1024px)**:
+  - Persistent **Left Command Sidebar** (`components/shell/DesktopSidebar.tsx`) with live Rank/XP, Wallet balance, Daily 40-pt Quota progress bar, vertical view navigation, Quick Create Quest CTA, Desktop PWA Install button, and Sign Out.
+  - Workspace Top Header (`components/shell/AppShell.tsx`) with live view title, **`Live` / `Syncing` / `Offline`** badge, reactive local date, wallet pill, and sticky unified Active Timer / Offline banner stack.
+  - Multi-column 12-column bento/split grids inside all views.
+- **Mobile (`< 1024px`)**:
+  - Compact top bar + zero-overlap sticky timer/offline stack.
+  - **4-Slot Floating Pill Bottom Navigation Bar** (`components/shell/BottomNav.tsx`): **Home**, **Calendar**, **Store** (with voucher badge), and **More** (opens a floating menu with **Analytics & Streaks**, **Locking Apps**, **Profile & Passbook**, **Install Taskify App**, and **Add New Quest**).
+
+### 3. Today's Focus, Mandatory Quest Creation & Daily Bonus (`HomeView.tsx`)
+- **Daily 40-Pt Energy Bar**: Tracks `daily_stats.points_earned` against the 40-point daily benchmark (`UNSUCCESSFUL` in red/amber vs glowing green `SUCCESSFUL` at 100%).
+- **Daily Planning Bonus (`+10 pts`)**: Scheduling 5+ quests for today awards `+10` points atomically (`create_task_with_bonus` or `POST /api/daily-bonus`).
+- **Mandatory Add/Edit Quest Modal** (`components/modals/TaskModal.tsx`):
+  - Enforces **all fields mandatory** (`title`, `points`, `scheduled_date`, `start_time`, `end_time` with `end_time > start_time`).
+  - Features interactive point tier cards (`+5` to `+40` + custom `1–100`), quick date chips (`Today` / `Tomorrow`), smart time defaults, and quick duration presets (`+15m`, `+30m`, `+60m`, `+90m`).
+- **Daily Routine & Repeat Tomorrow**:
+  - **Routine** 1-tap starter button adds 3 balanced daily quests (`45 pts` potential).
+  - **Repeat** (`Repeat` icon) clones any active or completed quest to tomorrow in 1 tap.
+- **Completed Task Reversals**: Editing points downward or deleting a completed quest shows `ConfirmReversalModal.tsx` and atomically reverses points from `wallet_balance`, `lifetime_points`, `daily_stats`, and logs a `reversal` in `wallet_ledger`.
+
+### 4. Deep-Work Focus Timer, Tab Countdown, Audio Chimes & Haptics
+- **Quest Focus Mode** (`HomeView.tsx`): Start an in-page countdown timer (`5–120 mins`) directly on any active quest with Pause, Resume, Stop, and **"Finish & Claim"** controls.
+- **Browser Tab Title Countdown** (`ActiveTimerWidget.tsx`): Updates `document.title` to `🎮 MM:SS | Taskify` while a gaming pass runs and restores default title when finished.
+- **Web Audio Chimes & Haptics** (`lib/sound.ts`): Synthesized chimes for quest start/end reminders, focus block completion, gaming session expiry, and a celebratory milestone arpeggio when crossing `>= 40` points, paired with `navigator.vibrate()` mobile haptics.
+
+### 5. Future Calendar Planning & Notifications (`CalendarView.tsx`)
+- Interactive monthly grid showing quest counts per date, planned vs earned points, and **Done / Repeat / Edit / Delete** actions directly on scheduled timeline cards.
+- Quests scheduled for future dates stay hidden from Today's Focus and unlock automatically at **12:00 AM** local time.
+- Web Notification API toggle with local `start_time` & `end_time` alerts and in-app toast fallback (`ToastContainer.tsx`).
+
+### 6. Reward Store, Inventory & Strict Anti-Cheat Timer (`StoreView.tsx`)
+- Quick presets (`15m`, `30m`, `60m`, `90m`) + custom minute input (`1–720m`).
+- **50% Bulk Discount**: Any purchase or top-up `>= 60` minutes costs `CEIL(minutes * 0.5)` points.
+- Choose **Start Immediately** or **Save to Inventory** (`Use Now` later).
+- **Server-Synced Timer**: Runs strictly against PostgreSQL `ends_at - NOW()`. Closing the browser never pauses the timer.
+- **Top-Up & Smart Refund** (`TopUpModal.tsx`, `CancelSessionModal.tsx`):
+  - `< 120s` elapsed: **100% full refund**
+  - `>= 120s` elapsed: Pro-rata refund based on remaining server seconds.
+
+### 7. Wallet Passbook, Monthly Analytics & Offline JSON Backup
+- **Wallet Passbook** (`WalletPassbookModal.tsx`, `GET /api/wallet/ledger`): Paginated bank-passbook view with type filters (`all`, `task_earn`, `login_bonus`, `reward_spend`, `top_up`, `session_refund`, `reversal`), signed amounts, and running `balance_after`.
+- **Monthly Progress & Streak Engine** (`AnalyticsView.tsx`, `GET /api/analytics/monthly`): Recharts bar chart with 40-pt reference line, month switcher, `current_streak`, `longest_streak`, and `success_rate`.
+- **Level Progression & Export-Only Backup** (`ProfileView.tsx`, `GET /api/export`): Ranks (`Beginner` `0–500`, `Pro` `501–2000`, `Master` `2001+`) and timestamped `taskify-backup-YYYY-MM-DD.json` download (intentionally no JSON import to prevent local tampering).
+
+### 8. AI Questline Suggester (`AiTaskSuggester.tsx`)
+- Server-side `POST /api/ai/suggest-tasks` calls **Gemini 2.5 Flash** (`process.env.GEMINI_API_KEY` via `x-goog-api-key` header) with structured JSON output, rate limiting (`6 req/min/user`), and intelligent heuristic fallback.
+- Includes one-tap **"Add to Today"** with auto-computed valid `start_time` / `end_time`.
+
+### 9. Locking Apps Showcase (`LockingAppsView.tsx`)
+- Animated cyber-shield orbital showcase displaying *"It Will Release Soon On App — Stay Tuned!"* with upcoming Focus App Blocker integration previews and persistent `localStorage` waitlist confirmation.
+
+### 10. Real-Time Live Updates & Installable PWA
+- **Zero-Refresh Live Sync** (`lib/taskify-context.tsx`):
+  - **Layer 1**: Parallel SSR hydration (`Promise.all` in `app/page.tsx`) + Supabase Realtime `postgres_changes` across all 6 tables (`profiles`, `tasks`, `daily_stats`, `inventory`, `active_sessions`, `wallet_ledger`).
+  - **Layer 2**: Cross-tab `BroadcastChannel('taskify-live-sync')` instant synchronization.
+  - **Layer 3**: Online reconnect sync, visible-tab `20s` heartbeat, and `15s` midnight (`12:00 AM`) date rollover detector.
+  - `dataVersion` triggers live updates inside `AnalyticsView` and `WalletPassbookModal`.
+- **PWA Support**: `public/manifest.json`, `public/sw.js` (with branded dark offline fallback HTML + `navigator.onLine` offline banner), `public/icons/*.png`, `public/apple-touch-icon.png`, and `lib/use-pwa-install.ts`.
 
 ---
 
@@ -25,234 +95,112 @@ A gamified productivity platform with PostgreSQL anti-cheat security, daily goal
 TaskifyMain/
 ├── app/
 │   ├── api/
-│   │   ├── tasks/
-│   │   │   ├── route.ts              # POST /api/tasks (Create + Daily Planning Bonus), GET /api/tasks
-│   │   │   ├── [id]/
-│   │   │   │   ├── route.ts          # PATCH /api/tasks/[id], DELETE /api/tasks/[id] (with point reversals)
-│   │   │   │   └── complete/
-│   │   │   │       └── route.ts      # POST /api/tasks/[id]/complete (Atomic completion & level update)
-│   │   ├── rewards/
-│   │   │   └── unlock/
-│   │   │       └── route.ts          # POST /api/rewards/unlock (50% bulk discount, instant/inventory)
-│   │   ├── inventory/
-│   │   │   └── [id]/
-│   │   │       └── use/
-│   │   │           └── route.ts      # POST /api/inventory/[id]/use (Activate voucher to active session)
-│   │   ├── sessions/
-│   │   │   ├── active/
-│   │   │   │   └── route.ts          # GET /api/sessions/active (Server-time check & auto-expiry)
-│   │   │   ├── top-up/
-│   │   │   │   └── route.ts          # POST /api/sessions/top-up (Session extension with bulk discount)
-│   │   │   └── cancel/
-│   │   │       └── route.ts          # POST /api/sessions/cancel (Smart refund: <2m 100%, pro-rata after)
-│   │   ├── daily-bonus/
-│   │   │   └── route.ts              # POST /api/daily-bonus (Daily streak bonus)
-│   │   ├── wallet/
-│   │   │   └── ledger/
-│   │   │       └── route.ts          # GET /api/wallet/ledger (Paginated immutable transaction passbook)
-│   │   ├── analytics/
-│   │   │   └── monthly/
-│   │   │       └── route.ts          # GET /api/analytics/monthly (Daily points array & streak engine)
-│   │   ├── ai/
-│   │   │   └── suggest-tasks/
-│   │   │       └── route.ts          # POST /api/ai/suggest-tasks (Gemini 1.5 Flash task breakdown)
-│   │   └── export/
-│   │       └── route.ts              # GET /api/export (Anti-cheat offline JSON archive download)
-│   ├── auth/callback/                # GET /auth/callback (OAuth code exchange)
-│   ├── login/                        # Supabase Auth Login (Email + Google)
-│   ├── signup/                       # Supabase Auth Registration
-│   ├── globals.css                   # Dark theme with custom gamer neon utilities
-│   ├── layout.tsx                    # Root HTML layout with dark mode
-│   └── page.tsx                      # Protected server component rendering AppShell
+│   │   ├── ai/suggest-tasks/route.ts      # POST: Gemini 2.5 Flash breakdown + fallback
+│   │   ├── analytics/monthly/route.ts     # GET: Monthly chart array & streak engine
+│   │   ├── daily-bonus/route.ts           # POST: Atomic 5-quest daily planning bonus
+│   │   ├── export/route.ts                # GET: Timestamped JSON archive download
+│   │   ├── inventory/[id]/use/route.ts    # POST: Activate voucher to running session
+│   │   ├── rewards/unlock/route.ts        # POST: Unlock pass (50% discount >= 60m)
+│   │   ├── rewards/purchase/route.ts      # Legacy alias -> unlock_reward_secure
+│   │   ├── sessions/active/route.ts       # GET: Server clock sync & auto-expiry
+│   │   ├── sessions/top-up/route.ts       # POST: Extend active session
+│   │   ├── sessions/cancel/route.ts       # POST: Smart grace/pro-rata refund
+│   │   ├── sessions/start/route.ts        # Legacy alias -> use_inventory_secure
+│   │   ├── tasks/route.ts                 # GET / POST (all fields mandatory)
+│   │   ├── tasks/[id]/route.ts            # PATCH / DELETE (with point reversal)
+│   │   ├── tasks/[id]/complete/route.ts   # POST: Atomic completion + timezone stat_date
+│   │   ├── tasks/create/route.ts          # Legacy task create alias
+│   │   ├── tasks/complete/route.ts        # Legacy task complete alias
+│   │   └── wallet/ledger/route.ts         # GET: Paginated passbook entries
+│   ├── auth/callback/route.ts             # GET: OAuth code exchange
+│   ├── login/page.tsx                     # Email + Google Login
+│   ├── signup/page.tsx                    # Email + Google Signup
+│   ├── globals.css                        # Dark theme & orbital/float keyframes
+│   ├── layout.tsx                         # Viewport, themeColor, PWA metadata & icons
+│   └── page.tsx                           # SSR parallel fetch & AppShell mount
 ├── components/
-│   ├── ai/
-│   │   └── AiTaskSuggester.tsx       # Collapsible AI task decomposition card with "Add to Today"
-│   ├── passbook/
-│   │   └── WalletPassbookModal.tsx   # Bank-style passbook modal with type filter chips & pagination
+│   ├── ai/AiTaskSuggester.tsx             # Collapsible Gemini task breakdown card
 │   ├── modals/
-│   │   ├── TaskModal.tsx             # Quest creation & editing drawer
-│   │   └── ConfirmReversalModal.tsx  # Confirmation warning for completed task edits/deletions
+│   │   ├── TaskModal.tsx                  # Mandatory Add/Edit Quest modal
+│   │   ├── ConfirmReversalModal.tsx       # Completed quest reversal confirmation
+│   │   ├── TopUpModal.tsx                 # Active timer top-up modal
+│   │   ├── CancelSessionModal.tsx         # Smart refund cancellation modal
+│   │   └── CreateTaskModal.tsx            # Legacy modal component
+│   ├── notifications/ToastContainer.tsx   # Mobile/Desktop safe toast stack
+│   ├── passbook/WalletPassbookModal.tsx   # Live-updating filterable passbook modal
 │   ├── shell/
-│   │   ├── AppShell.tsx              # Persistent shell with zero-reload tab management
-│   │   └── BottomNav.tsx             # Bottom Navigation Bar (Home, Calendar, Store, Analytics, Profile)
+│   │   ├── AppShell.tsx                   # Dual Mobile/Laptop shell + offline & live pills
+│   │   ├── BottomNav.tsx                  # Mobile 4-slot floating pill bar + More menu
+│   │   └── DesktopSidebar.tsx             # Laptop left command sidebar
+│   ├── timer/ActiveTimerWidget.tsx        # Sticky server-synced HUD + tab title clock
 │   └── views/
-│       ├── HomeView.tsx              # Today's focus, 40-pt energy bar, AI Suggester, active/completed lists
-│       ├── CalendarView.tsx          # Date selector strip, timeline, points planned vs earned
-│       ├── StoreView.tsx             # Reward shop, inventory vouchers, live countdown HUD & top-up/cancel
-│       ├── AnalyticsView.tsx         # Recharts monthly bar chart (40 pt line), streaks, rank progression
-│       └── ProfileView.tsx           # Player stats, level progression, passbook preview & JSON backup
+│       ├── HomeView.tsx                   # Focus lists, 40-pt bar, Deep-Work timer, Routine
+│       ├── CalendarView.tsx               # Monthly planner + Done/Repeat/Edit/Delete
+│       ├── StoreView.tsx                  # 50% bulk store & inventory vouchers
+│       ├── AnalyticsView.tsx              # Recharts monthly bar chart & streaks
+│       ├── LockingAppsView.tsx            # Animated "Release Soon on App" showcase
+│       └── ProfileView.tsx                # Rank progress, passbook preview & JSON export
 ├── lib/
-│   ├── api-helpers.ts                # Authenticated JWT session check and Zod error formatter
-│   ├── taskify-context.tsx           # Client-side state manager and optimistic mutations
+│   ├── api-helpers.ts                     # Auth check & Zod error formatter
+│   ├── sound.ts                           # Web Audio chimes & mobile haptics
+│   ├── taskify-context.tsx                # Realtime, BroadcastChannel, midnight rollover
+│   ├── use-pwa-install.ts                 # Service worker registration & install hook
 │   └── supabase/
-│       ├── admin.ts                  # Supabase Service Role client (API routes only)
-│       ├── client.ts                 # Browser client for client components
-│       ├── middleware.ts             # Session refresh and route protection helper
-│       └── server.ts                 # Server component / route handler client
-├── supabase/
-│   └── schema.sql                    # Full PostgreSQL DDL, RLS policies, trigger & atomic RPC functions
-├── types/
-│   └── database.types.ts             # TypeScript Database interface matching schema
-├── middleware.ts                     # Next.js protected routes middleware
-├── .env.example                      # Environment variables template (Supabase + Gemini API)
+│       ├── admin.ts                       # Service Role client (server routes only)
+│       ├── client.ts                      # Browser client + formatAuthError
+│       ├── middleware.ts                  # Cookie fast-path & session refresh helper
+│       └── server.ts                      # SSR / Route Handler Supabase client
+├── public/
+│   ├── icons/                             # 192px, 512px, maskable-512px PNG icons
+│   ├── apple-touch-icon.png               # 180px iOS icon
+│   ├── manifest.json                      # Standalone PWA manifest
+│   └── sw.js                              # Static cache + dark offline HTML fallback
+├── supabase/schema.sql                    # Tables, triggers, RLS, RPCs & Realtime pub
+├── types/database.types.ts                # PostgreSQL TypeScript definitions
+├── proxy.ts                               # Next.js 16 Proxy entry point
+├── .env.example                           # Environment variable template
 └── package.json
 ```
 
 ---
 
-## ⚡ Backend API Endpoints & PostgreSQL RPC Functions
+## 🔒 Row Level Security (RLS) & Anti-Cheat Model
 
-### 1. Task Management & Daily Bonus APIs
-
-#### `POST /api/tasks`
-- **Body**: `{ title: string, points: number (> 0), scheduled_date: string (YYYY-MM-DD), start_time?: string, end_time?: string }`
-- **Validation**: Strict Zod schema.
-- **RPC**: `create_task_with_bonus(p_user_id, p_title, p_points, p_scheduled_date, p_start_time, p_end_time)`
-- **Anti-Cheat Daily Bonus**:
-  - Checks if the user has $\ge 5$ tasks scheduled for today (`CURRENT_DATE`).
-  - If `profiles.last_bonus_date` is not today, atomically credits `+10` points to `wallet_balance` and `lifetime_points`, sets `last_bonus_date = CURRENT_DATE`, recalculates `level`, and writes a `login_bonus` entry to `wallet_ledger`.
-
-#### `POST /api/tasks/[id]/complete`
-- **Params**: `id` (UUID).
-- **RPC**: `complete_task_secure(p_task_id, p_user_id)`
-- **Anti-Cheat Logic**:
-  - Row locking: `SELECT * FROM tasks WHERE id = p_task_id AND user_id = p_user_id FOR UPDATE`.
-  - Verifies `status = 'active'`, marks `'completed'`, sets `completed_at = NOW()`.
-  - Credits points to `wallet_balance` and `lifetime_points`.
-  - Recalculates `level`:
-    - `0 - 500`: `'Beginner'`
-    - `501 - 2000`: `'Pro'`
-    - `2001+`: `'Master'`
-  - Upserts `daily_stats` (`points_earned += points`), where PostgreSQL automatically computes stored generated column `target_met = points_earned >= 40`.
-  - Logs `task_earn` in `wallet_ledger`.
-
-#### `PATCH /api/tasks/[id]`
-- **Params**: `id` (UUID).
-- **Body**: Partial update (`title`, `points`, `scheduled_date`, `start_time`, `end_time`, `status`).
-- **RPC**: `update_task_secure(p_task_id, p_user_id, ...)`
-- **Anti-Cheat Point Reversal**:
-  - Allows editing both active and completed tasks.
-  - If points are reduced on a `'completed'` task or status is changed back to `'active'`, the difference is atomically reversed from `wallet_balance` (verifying `wallet_balance >= diff`), `lifetime_points`, and `daily_stats`.
-  - Logs a `reversal` entry in `wallet_ledger`.
-
-#### `DELETE /api/tasks/[id]`
-- **Params**: `id` (UUID).
-- **RPC**: `delete_task_secure(p_task_id, p_user_id)`
-- **Anti-Cheat Point Reversal**:
-  - If a `'completed'` task is deleted, reverses its points from `wallet_balance` (checks non-negative balance), `lifetime_points`, and `daily_stats`.
-  - Logs a `reversal` entry in `wallet_ledger`.
+| Table | `SELECT` | Client `INSERT` / `UPDATE` / `DELETE` | Mutated By |
+|---|---|---|---|
+| `profiles` | `auth.uid() = id` | Blocked | Service Role RPC only |
+| `tasks` | `auth.uid() = user_id` | Active only (no `status='completed'`) | Service Role RPC for complete/reversal |
+| `wallet_ledger` | `auth.uid() = user_id` | Blocked | Service Role RPC only |
+| `inventory` | `auth.uid() = user_id` | Blocked | Service Role RPC only |
+| `active_sessions` | `auth.uid() = user_id` | Blocked | Service Role RPC only |
+| `daily_stats` | `auth.uid() = user_id` | Blocked | Service Role RPC only |
 
 ---
 
-### 2. Reward Economy & Inventory APIs
+## 🚀 Setup & Deployment Guide
 
-#### `POST /api/rewards/unlock`
-- **Body**: `{ minutes: number (> 0), mode: 'instant' | 'inventory' }`
-- **RPC**: `unlock_reward_secure(p_user_id, p_minutes, p_mode)`
-- **Pricing & Bulk Discount**:
-  - Base rate: `1 point = 1 minute`.
-  - If `minutes >= 60`: **50% bulk discount** $\to$ `points_paid = CEIL(minutes * 0.5)`.
-    - *30 mins = 30 pts*
-    - *60 mins = 30 pts (50% off)*
-    - *120 mins = 60 pts (50% off)*
-- **Anti-Cheat Row Locking**:
-  - Locks profile, checks `wallet_balance >= points_paid`, debits balance, and logs `reward_spend` in `wallet_ledger`.
-  - If `mode === 'inventory'`: Inserts item into `inventory` (`status = 'available'`).
-  - If `mode === 'instant'`: Verifies no other running session exists, then starts a new row in `active_sessions` (`started_at = NOW()`, `ends_at = NOW() + make_interval(mins => minutes)`).
+### 1. Database Migration (Supabase)
+1. Open your Supabase **SQL Editor** and execute [`supabase/schema.sql`](file:///c:/Users/LENOVO/Desktop/TaskifyMain/supabase/schema.sql).
+2. In **Authentication → URL Configuration**, set:
+   - **Site URL**: `http://localhost:3000` (or your Vercel production URL)
+   - **Redirect URLs**: `http://localhost:3000/auth/callback` and `https://taskify-main-ten.vercel.app/auth/callback`
+3. *(Optional)* Verify **Database → Publications → `supabase_realtime`** includes all 6 Taskify tables for instant cross-device WebSocket pushes.
 
-#### `POST /api/inventory/[id]/use`
-- **Params**: `id` (UUID).
-- **RPC**: `use_inventory_secure(p_user_id, p_inventory_id)`
-- **Logic**:
-  - Locks voucher row, verifies `status = 'available'`.
-  - Verifies no other running session exists (auto-expires any old session if `NOW() >= ends_at`).
-  - Marks voucher `'used'` and inserts into `active_sessions` (`status = 'running'`).
+### 2. Environment Variables (`.env.local` & Vercel)
+Copy [`.env.example`](file:///c:/Users/LENOVO/Desktop/TaskifyMain/.env.example) to `.env.local` and configure the same values in **Vercel → Settings → Environment Variables**:
 
----
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+GEMINI_API_KEY=your-gemini-api-key
+```
 
-### 3. Anti-Cheat Timer, Top-Up & Smart Refund APIs
-
-#### `GET /api/sessions/active`
-- **RPC**: `get_active_session_secure(p_user_id)`
-- **Server Clock Synchronization**:
-  - Fetches the user's running session.
-  - If `NOW() >= ends_at`, automatically marks session `'completed'` in the database and returns `{ session: null }`.
-  - Computes `remaining_seconds = GREATEST(0, EXTRACT(EPOCH FROM (ends_at - NOW())))`.
-  - **The timer never pauses** when the browser is closed or backgrounded.
-
-#### `POST /api/sessions/top-up`
-- **Body**: `{ sessionId: string (UUID), extraMinutes: number (> 0) }`
-- **RPC**: `top_up_session_secure(p_user_id, p_session_id, p_extra_minutes)`
-- **Pricing**: Applies the same **50% discount** if `extraMinutes >= 60` (`cost = CEIL(extraMinutes * 0.5)`).
-- **Logic**: Deducts points from `wallet_balance`, extends `ends_at = ends_at + make_interval(mins => extraMinutes)`, increments `total_minutes` and `points_paid`, and logs `top_up` in `wallet_ledger`.
-
-#### `POST /api/sessions/cancel`
-- **Body**: `{ sessionId: string (UUID) }`
-- **RPC**: `cancel_session_secure(p_user_id, p_session_id)`
-- **Smart Refund Formula**:
-  - Computes `elapsed_seconds = EXTRACT(EPOCH FROM (NOW() - started_at))`
-  - Computes `remaining_seconds = GREATEST(0, EXTRACT(EPOCH FROM (ends_at - NOW())))`
-  - **Grace Period**: If `elapsed_seconds < 120` (within 2 minutes of start), grants **100% full refund** (`refund_points = session.points_paid`).
-  - **Pro-Rata Refund**: If `elapsed_seconds >= 120` and `remaining_seconds > 0`:
-    $$\text{refund\_points} = \left\lfloor \text{points\_paid} \times \left(\frac{\text{remaining\_seconds}}{\text{total\_minutes} \times 60}\right) \right\rfloor$$
-  - Marks session `'cancelled'`.
-  - Credits `refund_points` back to `wallet_balance` and logs `session_refund` in `wallet_ledger`.
-
----
-
-### 4. Wallet Passbook, Analytics, AI & Export APIs (Phase 4)
-
-#### `GET /api/wallet/ledger`
-- **Query Params**: `type=all|task_earn|login_bonus|reward_spend|top_up|session_refund|reversal`, `page=1`, `limit=25`.
-- **Response**: `{ entries: LedgerEntry[], pagination: { page, limit, total, totalPages } }`.
-- **UI**: Bank-passbook-style modal with transaction type chips, signed amounts (`+` green / `-` red), running `balance_after`, and pagination.
-
-#### `GET /api/analytics/monthly`
-- **Query Params**: `month=YYYY-MM` (defaults to current month).
-- **Response**:
-  - `days`: Complete array of every calendar day in the month with `points_earned` and `target_met` ($\ge 40$).
-  - `stats`: `current_streak`, `longest_streak`, `total_points`, `successful_days`, `total_days`.
-- **UI**: Interactive Recharts bar chart with horizontal reference line at $40\text{ pts}$, dynamic bar color coding (Green for successful, Red for unsuccessful), and month switcher controls.
-
-#### `POST /api/ai/suggest-tasks`
-- **Body**: `{ goal: string }`.
-- **Model**: Server-side Google Gemini 2.5 Flash (`process.env.GEMINI_API_KEY`) with structured JSON schema output, rate limiting, and heuristic decomposition fallback.
-- **Output**: 3–5 actionable subtasks with estimated times and point values ($5–25\text{ pts}$).
-- **UI**: Collapsible Home Screen card with one-click "Add to Today" integration.
-
-#### `GET /api/export`
-- **Authentication**: Verified Supabase JWT session.
-- **Response**: Direct file download `taskify-backup-YYYY-MM-DD.json` containing complete timestamped tables (`profile`, `tasks`, `wallet_ledger`, `daily_stats`, `inventory`, `active_sessions`).
-- **Anti-Cheat Integrity**: Intentionally export-only (no client-side JSON import) to prevent tampering with balances, levels, or vouchers.
-
----
-
-## 🔒 Row Level Security (RLS) & Anti-Cheat Summary
-
-| Table | SELECT | INSERT | UPDATE | DELETE | Mutated By |
-|---|---|---|---|---|---|
-| `profiles` | `auth.uid() = id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
-| `tasks` | `auth.uid() = user_id` | Active only | Active only (no status='completed') | Active only | Client (active) & Service Role (completed/reversals) |
-| `wallet_ledger` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
-| `inventory` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
-| `active_sessions` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
-| `daily_stats` | `auth.uid() = user_id` | Blocked | Blocked | Blocked | Supabase Service Role RPC only |
-
----
-
-## 🚀 Running the Project
-
-1. Run the database migration script in your Supabase SQL Editor:
-   [`supabase/schema.sql`](file:///c:/Users/LENOVO/Desktop/TaskifyMain/supabase/schema.sql)
-2. Ensure environment variables are configured in `.env.local`:
-   ```env
-   NEXT_PUBLIC_SUPABASE_URL=https://your-supabase-project.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-   NEXT_PUBLIC_SITE_URL=http://localhost:3000
-   GEMINI_API_KEY=your-gemini-api-key # optional, falls back to heuristic engine
-   ```
-3. Start the dev server:
-   ```bash
-   npm run dev
-   ```
+### 3. Run Locally
+```bash
+npm install
+npm run dev      # Development server (http://localhost:3000)
+# OR
+npm run build && npm run start
+```
