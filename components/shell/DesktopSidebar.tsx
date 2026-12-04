@@ -15,6 +15,7 @@ import {
   LogOut,
   Zap,
   Trophy,
+  Download,
 } from 'lucide-react'
 import { NavTab } from './BottomNav'
 
@@ -29,6 +30,8 @@ interface DesktopSidebarProps {
   userEmail?: string
   onNewQuest: () => void
   onSignOut: () => Promise<void>
+  canInstallApp?: boolean
+  onInstallApp?: () => void
 }
 
 export function DesktopSidebar({
@@ -42,6 +45,8 @@ export function DesktopSidebar({
   userEmail,
   onNewQuest,
   onSignOut,
+  canInstallApp = false,
+  onInstallApp,
 }: DesktopSidebarProps) {
   const navItems = [
     {
@@ -223,7 +228,7 @@ export function DesktopSidebar({
           )
         })}
 
-        <div className="pt-3 px-1">
+        <div className="pt-3 px-1 space-y-2">
           <button
             onClick={onNewQuest}
             className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-extrabold transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 active:scale-95"
@@ -231,6 +236,16 @@ export function DesktopSidebar({
             <Plus className="w-4 h-4" />
             <span>Create New Quest</span>
           </button>
+
+          {canInstallApp && onInstallApp && (
+            <button
+              onClick={onInstallApp}
+              className="w-full py-2 px-4 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition flex items-center justify-center gap-2 active:scale-95"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install Desktop App</span>
+            </button>
+          )}
         </div>
       </nav>
 

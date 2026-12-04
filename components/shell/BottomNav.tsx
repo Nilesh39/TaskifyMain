@@ -12,6 +12,7 @@ import {
   Plus,
   X,
   ChevronRight,
+  Download,
 } from 'lucide-react'
 
 export type NavTab = 'home' | 'calendar' | 'store' | 'analytics' | 'locking-apps' | 'profile'
@@ -21,6 +22,8 @@ interface BottomNavProps {
   onTabChange: (tab: NavTab) => void
   inventoryCount?: number
   onNewQuest?: () => void
+  showInstallOption?: boolean
+  onInstallApp?: () => void
 }
 
 export function BottomNav({
@@ -28,6 +31,8 @@ export function BottomNav({
   onTabChange,
   inventoryCount = 0,
   onNewQuest,
+  showInstallOption = false,
+  onInstallApp,
 }: BottomNavProps) {
   const [isMoreOpen, setIsMoreOpen] = useState(false)
 
@@ -155,6 +160,26 @@ export function BottomNav({
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
               </button>
+
+              {showInstallOption && onInstallApp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMoreOpen(false)
+                    onInstallApp()
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 transition"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Download className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <div>
+                      <div className="text-xs font-bold">Install Taskify App</div>
+                      <div className="text-[10px] text-emerald-300/80">Add to Home Screen</div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
+                </button>
+              )}
 
               {onNewQuest && (
                 <button

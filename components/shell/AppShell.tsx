@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Database } from '@/types/database.types'
 import { getLocalTodayDateString, TaskifyProvider, useTaskify } from '@/lib/taskify-context'
+import { usePwaInstall } from '@/lib/use-pwa-install'
 import { BottomNav, NavTab } from './BottomNav'
 import { DesktopSidebar } from './DesktopSidebar'
 import { HomeView } from '../views/HomeView'
@@ -65,10 +66,34 @@ const TAB_META: Record<NavTab, { title: string; subtitle: string }> = {
 function InnerAppShell() {
   const router = useRouter()
   const supabase = createClient()
-  const { profile, inventory, tasks, dailyStats, todayStats, ledger, userEmail } = useTaskify()
+  const { profile, inventory, tasks, dailyStats, todayStats, ledger, userEmail, addToast } = useTaskify()
+  const { canPromptInstall, isInstalled, isIos, triggerInstall } = usePwaInstall()
 
   const [activeTab, setActiveTab] = useState<NavTab>('home')
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false)
+
+  const handleInstallApp = async () => {
+    const outcome = await triggerInstall()
+    if (outcome === 'accepted') {
+      addToast({
+        title: 'Taskify Installed!',
+        message: 'You can now launch Taskify directly from your Home Screen or App Drawer.',
+        type: 'success',
+      })
+    } else if (outcome === 'ios') {
+      addToast({
+        title: 'Install on iPhone / iPad',
+        message: 'Tap the Share button in Safari, then choose "Add to Home Screen".',
+        type: 'info',
+      })
+    } else if (outcome === 'unavailable') {
+      addToast({
+        title: 'Install Taskify App',
+        message: 'Open your browser menu (⋮) and select "Install app" or "Add to Home screen".',
+        type: 'info',
+      })
+    }
+  }
 
   const walletBalance = profile?.wallet_balance ?? 0
   const lifetimePoints = profile?.lifetime_points ?? 0
@@ -97,6 +122,8 @@ function InnerAppShell() {
         userEmail={userEmail}
         onNewQuest={() => setIsQuickCreateOpen(true)}
         onSignOut={handleSignOut}
+        canInstallApp={canPromptInstall && !isInstalled}
+        onInstallApp={handleInstallApp}
       />
 
       {/* MAIN CONTENT SHELL (Full width on mobile, offset by sidebar on laptop) */}
@@ -221,6 +248,8 @@ function InnerAppShell() {
         onTabChange={(tab) => setActiveTab(tab)}
         inventoryCount={availableVoucherCount}
         onNewQuest={() => setIsQuickCreateOpen(true)}
+        showInstallOption={!isInstalled && (canPromptInstall || isIos)}
+        onInstallApp={handleInstallApp}
       />
 
       {/* Global In-App Toast Container */}
