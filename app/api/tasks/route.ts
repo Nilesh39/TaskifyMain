@@ -27,6 +27,10 @@ const createTaskSchema = z.object({
     .regex(/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/, 'end_time must be HH:MM or HH:MM:SS')
     .nullable()
     .optional(),
+  local_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'local_date must be in YYYY-MM-DD format')
+    .optional(),
 })
 
 // GET /api/tasks: List tasks for the authenticated user
@@ -85,20 +89,38 @@ export async function POST(request: Request) {
       return handleZodError(parseResult.error)
     }
 
-    const { title, points, scheduled_date, start_time, end_time } = parseResult.data
+    const { title, points, scheduled_date, start_time, end_time, local_date } = parseResult.data
 
     // 3. Execute atomic RPC procedure using Supabase Service Role client
     // This locks rows, checks the 5-task daily bonus threshold, updates balance/level,
     // and records login_bonus in wallet_ledger atomically.
     const admin = createAdminClient()
-    const { data, error: rpcError } = await admin.rpc('create_task_with_bonus', {
+    let { data, error: rpcError } = await admin.rpc('create_task_with_bonus', {
       p_user_id: user.id,
       p_title: title,
       p_points: points,
       p_scheduled_date: scheduled_date,
       p_start_time: start_time || null,
       p_end_time: end_time || null,
+      p_local_date: local_date || null,
     })
+
+    // Backward-compatible fallback if DB still has the 6-arg RPC signature
+    if (
+      rpcError &&
+      (rpcError.code === 'PGRST202' || rpcError.message.includes('Could not find the function'))
+    ) {
+      const retry = await admin.rpc('create_task_with_bonus', {
+        p_user_id: user.id,
+        p_title: title,
+        p_points: points,
+        p_scheduled_date: scheduled_date,
+        p_start_time: start_time || null,
+        p_end_time: end_time || null,
+      })
+      data = retry.data
+      rpcError = retry.error
+    }
 
     if (rpcError) {
       return NextResponse.json({ error: rpcError.message }, { status: 400 })

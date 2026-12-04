@@ -388,12 +388,16 @@ export function TaskifyProvider({
     const res = await fetch('/api/tasks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        ...data,
+        local_date: getLocalTodayDateString(),
+      }),
     })
 
     const json = await res.json()
     if (!res.ok) {
-      throw new Error(json.error || 'Failed to create task')
+      const detail = Array.isArray(json.details) && json.details[0]?.message
+      throw new Error(detail || json.error || 'Failed to create task')
     }
 
     if (json.bonus_awarded) {
@@ -414,6 +418,7 @@ export function TaskifyProvider({
   }
 
   const completeTask = async (taskId: string) => {
+    const localToday = getLocalTodayDateString()
     // Optimistic UI update
     const targetTask = tasks.find((t) => t.id === taskId)
     setTasks((prev) =>
@@ -428,17 +433,40 @@ export function TaskifyProvider({
         wallet_balance: profile.wallet_balance + targetTask.points,
         lifetime_points: profile.lifetime_points + targetTask.points,
       })
+
+      setDailyStats((prev) => {
+        const existing = prev.find((s) => s.stat_date === localToday)
+        if (existing) {
+          const nextPts = existing.points_earned + targetTask.points
+          return prev.map((s) =>
+            s.stat_date === localToday
+              ? { ...s, points_earned: nextPts, target_met: nextPts >= 40 }
+              : s
+          )
+        }
+        return [
+          {
+            user_id: profile.id,
+            stat_date: localToday,
+            points_earned: targetTask.points,
+            target_met: targetTask.points >= 40,
+          },
+          ...prev,
+        ]
+      })
     }
 
     try {
       const res = await fetch(`/api/tasks/${taskId}/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stat_date: localToday }),
       })
 
       const json = await res.json()
       if (!res.ok) {
-        throw new Error(json.error || 'Failed to complete task')
+        const detail = Array.isArray(json.details) && json.details[0]?.message
+        throw new Error(detail || json.error || 'Failed to complete task')
       }
 
       addToast({
@@ -603,16 +631,19 @@ export function TaskifyProvider({
     const res = await fetch('/api/daily-bonus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ local_date: getLocalTodayDateString() }),
     })
 
     const json = await res.json()
     if (!res.ok) {
-      throw new Error(json.error || 'Failed to claim daily bonus')
+      const msg = json.error || 'Failed to claim daily bonus'
+      addToast({ title: 'Bonus Claim Failed', message: msg, type: 'error' })
+      throw new Error(msg)
     }
 
     addToast({
-      title: 'Daily Streak Claimed',
-      message: `+${json.points_awarded} streak bonus points credited!`,
+      title: 'Daily Bonus Claimed! 🎉',
+      message: `+${json.points_awarded ?? 10} planning bonus points credited!`,
       type: 'success',
     })
 

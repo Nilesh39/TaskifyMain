@@ -212,13 +212,15 @@ CREATE POLICY "Users can delete own tasks"
 -- ------------------------------------------------------------------------------
 -- RPC 1: CREATE TASK WITH DAILY LOGIN/PLANNING BONUS
 -- ------------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.create_task_with_bonus(UUID, TEXT, INT, DATE, TIME, TIME);
 CREATE OR REPLACE FUNCTION public.create_task_with_bonus(
     p_user_id UUID,
     p_title TEXT,
     p_points INT,
     p_scheduled_date DATE,
     p_start_time TIME DEFAULT NULL,
-    p_end_time TIME DEFAULT NULL
+    p_end_time TIME DEFAULT NULL,
+    p_local_date DATE DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -227,6 +229,7 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_task_id UUID;
+    v_today DATE;
     v_today_task_count INT;
     v_profile RECORD;
     v_bonus_awarded BOOLEAN := false;
@@ -243,6 +246,13 @@ BEGIN
         RAISE EXCEPTION 'Task title cannot be empty';
     END IF;
 
+    -- Anti-cheat timezone support: accept client local date only within +-1 day of UTC CURRENT_DATE
+    v_today := CASE
+        WHEN p_local_date IS NOT NULL AND p_local_date BETWEEN (CURRENT_DATE - 1) AND (CURRENT_DATE + 1)
+            THEN p_local_date
+        ELSE CURRENT_DATE
+    END;
+
     -- 1. Insert the task
     INSERT INTO public.tasks (
         user_id, title, points, scheduled_date, start_time, end_time, status
@@ -254,10 +264,10 @@ BEGIN
 
     -- 2. Daily Planning / Login Bonus check:
     -- If scheduled for today AND user now has >= 5 tasks for today
-    IF p_scheduled_date = CURRENT_DATE THEN
+    IF p_scheduled_date = v_today THEN
         SELECT COUNT(*) INTO v_today_task_count
         FROM public.tasks
-        WHERE user_id = p_user_id AND scheduled_date = CURRENT_DATE;
+        WHERE user_id = p_user_id AND scheduled_date = v_today;
 
         -- Lock profile to inspect last_bonus_date
         SELECT * INTO v_profile
@@ -265,7 +275,7 @@ BEGIN
         WHERE id = p_user_id
         FOR UPDATE;
 
-        IF v_today_task_count >= 5 AND (v_profile.last_bonus_date IS NULL OR v_profile.last_bonus_date < CURRENT_DATE) THEN
+        IF v_today_task_count >= 5 AND (v_profile.last_bonus_date IS NULL OR v_profile.last_bonus_date < v_today) THEN
             v_new_balance := v_profile.wallet_balance + v_bonus_points;
             v_new_lifetime := v_profile.lifetime_points + v_bonus_points;
             v_new_level := public.calculate_level(v_new_lifetime);
@@ -274,7 +284,7 @@ BEGIN
             SET wallet_balance = v_new_balance,
                 lifetime_points = v_new_lifetime,
                 level = v_new_level,
-                last_bonus_date = CURRENT_DATE,
+                last_bonus_date = v_today,
                 updated_at = timezone('utc'::text, now())
             WHERE id = p_user_id;
 
@@ -309,11 +319,95 @@ $$;
 
 
 -- ------------------------------------------------------------------------------
+-- RPC 1B: CLAIM DAILY PLANNING BONUS SECURE
+-- ------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.claim_daily_bonus_secure(
+    p_user_id UUID,
+    p_local_date DATE DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_today DATE;
+    v_today_task_count INT;
+    v_profile RECORD;
+    v_bonus_points INT := 10;
+    v_new_balance INT;
+    v_new_lifetime INT;
+    v_new_level TEXT;
+BEGIN
+    v_today := CASE
+        WHEN p_local_date IS NOT NULL AND p_local_date BETWEEN (CURRENT_DATE - 1) AND (CURRENT_DATE + 1)
+            THEN p_local_date
+        ELSE CURRENT_DATE
+    END;
+
+    SELECT COUNT(*) INTO v_today_task_count
+    FROM public.tasks
+    WHERE user_id = p_user_id AND scheduled_date = v_today;
+
+    IF v_today_task_count < 5 THEN
+        RAISE EXCEPTION 'Schedule at least 5 quests for today to claim the +10 daily bonus (currently %/5)', v_today_task_count;
+    END IF;
+
+    SELECT * INTO v_profile
+    FROM public.profiles
+    WHERE id = p_user_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Profile not found';
+    END IF;
+
+    IF v_profile.last_bonus_date IS NOT NULL AND v_profile.last_bonus_date >= v_today THEN
+        RAISE EXCEPTION 'Daily planning bonus has already been claimed today';
+    END IF;
+
+    v_new_balance := v_profile.wallet_balance + v_bonus_points;
+    v_new_lifetime := v_profile.lifetime_points + v_bonus_points;
+    v_new_level := public.calculate_level(v_new_lifetime);
+
+    UPDATE public.profiles
+    SET wallet_balance = v_new_balance,
+        lifetime_points = v_new_lifetime,
+        level = v_new_level,
+        last_bonus_date = v_today,
+        updated_at = timezone('utc'::text, now())
+    WHERE id = p_user_id;
+
+    INSERT INTO public.wallet_ledger (
+        user_id, type, amount, balance_after, note
+    )
+    VALUES (
+        p_user_id,
+        'login_bonus',
+        v_bonus_points,
+        v_new_balance,
+        'Daily planning bonus (5+ quests scheduled for today)'
+    );
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'points_awarded', v_bonus_points,
+        'wallet_balance', v_new_balance,
+        'lifetime_points', v_new_lifetime,
+        'level', v_new_level
+    );
+END;
+$$;
+
+
+-- ------------------------------------------------------------------------------
 -- RPC 2: COMPLETE TASK SECURE (WITH LEVEL PROGRESSION & DAILY STATS)
 -- ------------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.complete_task_secure(UUID, UUID);
 CREATE OR REPLACE FUNCTION public.complete_task_secure(
     p_task_id UUID,
-    p_user_id UUID
+    p_user_id UUID,
+    p_stat_date DATE DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -323,6 +417,7 @@ AS $$
 DECLARE
     v_task RECORD;
     v_profile RECORD;
+    v_stat_date DATE;
     v_new_balance INT;
     v_new_lifetime INT;
     v_new_level TEXT;
@@ -342,6 +437,13 @@ BEGIN
     IF v_task.status = 'completed' THEN
         RAISE EXCEPTION 'Task is already marked as completed';
     END IF;
+
+    -- Anti-cheat timezone support: use local stat date only within +-1 day of UTC CURRENT_DATE
+    v_stat_date := CASE
+        WHEN p_stat_date IS NOT NULL AND p_stat_date BETWEEN (CURRENT_DATE - 1) AND (CURRENT_DATE + 1)
+            THEN p_stat_date
+        ELSE CURRENT_DATE
+    END;
 
     -- 2. Mark task completed
     UPDATE public.tasks
@@ -380,7 +482,7 @@ BEGIN
 
     -- 5. Upsert daily_stats
     INSERT INTO public.daily_stats (user_id, stat_date, points_earned)
-    VALUES (p_user_id, CURRENT_DATE, v_task.points)
+    VALUES (p_user_id, v_stat_date, v_task.points)
     ON CONFLICT (user_id, stat_date)
     DO UPDATE SET points_earned = public.daily_stats.points_earned + EXCLUDED.points_earned
     RETURNING points_earned, target_met INTO v_daily_points, v_target_met;
@@ -706,11 +808,17 @@ BEGIN
             'Reversal: Deleted completed task: ' || v_task.title
         );
 
-        -- Reverse from daily_stats
+        -- Reverse from daily_stats (check scheduled_date fallback for local timezone safety)
         v_daily_stat_date := COALESCE(v_task.completed_at::DATE, v_task.scheduled_date);
         UPDATE public.daily_stats
         SET points_earned = GREATEST(0, points_earned - v_task.points)
         WHERE user_id = p_user_id AND stat_date = v_daily_stat_date;
+
+        IF NOT FOUND AND v_task.scheduled_date IS DISTINCT FROM v_daily_stat_date THEN
+            UPDATE public.daily_stats
+            SET points_earned = GREATEST(0, points_earned - v_task.points)
+            WHERE user_id = p_user_id AND stat_date = v_task.scheduled_date;
+        END IF;
     END IF;
 
     -- 3. Delete task

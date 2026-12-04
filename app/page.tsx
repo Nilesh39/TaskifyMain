@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { AppShell } from '@/components/shell/AppShell'
 import { Database } from '@/types/database.types'
 
@@ -77,102 +78,41 @@ export default async function HomePage() {
       activeSession =
         sessionRes.data && sessionRes.data.length > 0 ? sessionRes.data[0] : null
       ledger = ledgerRes.data || []
+
+      // Ensure authenticated users always have a real DB profile row (never fake client data)
+      if (!profile) {
+        const admin = createAdminClient()
+        const { data: createdProfile } = await admin
+          .from('profiles')
+          .upsert(
+            {
+              id: user.id,
+              wallet_balance: 0,
+              lifetime_points: 0,
+              level: 'Beginner',
+            },
+            { onConflict: 'id' }
+          )
+          .select('*')
+          .single()
+        profile = createdProfile
+      }
     }
   } catch (err) {
-    console.warn('Supabase fetch notice (using defaults if uninitialized):', err)
+    console.warn('Supabase fetch notice:', err)
   }
 
-  // If in local development or demo without populated tables, provide initial demo seed
-  const todayStr = new Date().toISOString().split('T')[0]
+  // Fallback object only if DB read failed unexpectedly — never inject fake tasks/points/vouchers for logged-in users
   if (!profile) {
     profile = {
-      id: user?.id || 'demo-player-001',
-      wallet_balance: 65,
-      lifetime_points: 145,
+      id: user?.id || 'unauthenticated',
+      wallet_balance: 0,
+      lifetime_points: 0,
       level: 'Beginner',
       last_bonus_date: null,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }
-  }
-
-  if (tasks.length === 0) {
-    tasks = [
-      {
-        id: 't-1',
-        user_id: profile.id,
-        title: 'Complete System Architecture Review',
-        points: 20,
-        scheduled_date: todayStr,
-        start_time: '09:00:00',
-        end_time: '10:30:00',
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: 't-2',
-        user_id: profile.id,
-        title: 'Deep Work: Implement Anti-Cheat RLS Policies',
-        points: 20,
-        scheduled_date: todayStr,
-        start_time: '11:00:00',
-        end_time: '12:30:00',
-        status: 'active',
-        completed_at: null,
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: 't-3',
-        user_id: profile.id,
-        title: 'Code Review & Security Audit Test Cases',
-        points: 15,
-        scheduled_date: todayStr,
-        start_time: '14:00:00',
-        end_time: '15:00:00',
-        status: 'active',
-        completed_at: null,
-        created_at: new Date().toISOString(),
-      },
-    ]
-  }
-
-  if (dailyStats.length === 0) {
-    dailyStats = [
-      {
-        user_id: profile.id,
-        stat_date: todayStr,
-        points_earned: 20,
-        target_met: false,
-      },
-    ]
-  }
-
-  if (inventory.length === 0) {
-    inventory = [
-      {
-        id: 'inv-1',
-        user_id: profile.id,
-        minutes: 30,
-        points_paid: 20,
-        status: 'available',
-        created_at: new Date().toISOString(),
-      },
-    ]
-  }
-
-  if (ledger.length === 0) {
-    ledger = [
-      {
-        id: 'led-1',
-        user_id: profile.id,
-        type: 'task_completion',
-        amount: 20,
-        balance_after: 65,
-        note: 'Completed task: Complete System Architecture Review',
-        created_at: new Date().toISOString(),
-      },
-    ]
   }
 
   return (
@@ -183,7 +123,7 @@ export default async function HomePage() {
       initialInventory={inventory}
       initialActiveSession={activeSession}
       initialLedger={ledger}
-      userEmail={user?.email || 'player@taskify.gg'}
+      userEmail={user?.email || ''}
     />
   )
 }
