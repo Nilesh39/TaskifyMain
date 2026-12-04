@@ -12,7 +12,7 @@ A gamified productivity platform with PostgreSQL anti-cheat security, daily goal
 - **Framework**: Next.js 16 (App Router), React 19, TypeScript
 - **Styling**: Tailwind CSS (Default Dark Mode with Neon/Gaming accents)
 - **Data Visualization**: Recharts (Monthly progress bar chart with 40-pt reference benchmark)
-- **AI Integration**: Google Gemini API (`gemini-1.5-flash`) via secure server-side route with rate limiting & heuristic fallback
+- **AI Integration**: Google Gemini API (`gemini-2.5-flash`) via secure server-side route with rate limiting & heuristic fallback
 - **Validation**: Zod v4 (strict input validation on every API endpoint)
 - **Database & Auth**: PostgreSQL via Supabase (Auth + Database + Row Level Security)
 - **Security Engine**: Supabase Service Role client executing atomic PostgreSQL stored procedures (`SECURITY DEFINER`) with `SELECT ... FOR UPDATE` row locking to prevent double-spending and race conditions.
@@ -216,7 +216,7 @@ TaskifyMain/
 
 #### `POST /api/ai/suggest-tasks`
 - **Body**: `{ goal: string }`.
-- **Model**: Server-side Google Gemini 1.5 Flash (`process.env.GEMINI_API_KEY`) with structured JSON schema output, rate limiting, and heuristic decomposition fallback.
+- **Model**: Server-side Google Gemini 2.5 Flash (`process.env.GEMINI_API_KEY`) with structured JSON schema output, rate limiting, and heuristic decomposition fallback.
 - **Output**: 3–5 actionable subtasks with estimated times and point values ($5–25\text{ pts}$).
 - **UI**: Collapsible Home Screen card with one-click "Add to Today" integration.
 

@@ -30,6 +30,14 @@ function checkRateLimit(userId: string): boolean {
   return true
 }
 
+function stripJsonFences(text: string): string {
+  return text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim()
+}
+
 export async function POST(request: Request) {
   try {
     // 1. Authenticate user
@@ -54,17 +62,17 @@ export async function POST(request: Request) {
     }
 
     const { goal } = validation.data
-    const apiKey = process.env.GEMINI_API_KEY
+    const apiKey = process.env.GEMINI_API_KEY?.trim()
 
-    // If Gemini API Key is available, invoke Gemini Flash model
+    // Invoke Gemini 2.5 Flash server-side (key passed in header, never exposed to client or URL)
     if (apiKey) {
       try {
         const prompt = `You are the Taskify Gamified Productivity AI Assistant.
 Break down the following user goal into 3 to 5 actionable, achievable, bite-sized productivity tasks for today.
-Assign each task a recommended point value between 5 and 25 points based on focus and effort.
-The user goal is: "${goal}"
+Assign each task an integer point value between 5 and 25 based on focus and effort.
+The user goal is: "${goal.replace(/"/g, '\\"')}"
 
-Return ONLY a valid JSON object matching this exact schema, without markdown formatting or code blocks:
+Return ONLY a valid JSON object matching this exact schema:
 {
   "tasks": [
     {
@@ -77,10 +85,14 @@ Return ONLY a valid JSON object matching this exact schema, without markdown for
 }`
 
         const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            signal: AbortSignal.timeout(15000),
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig: {
@@ -96,25 +108,37 @@ Return ONLY a valid JSON object matching this exact schema, without markdown for
           const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text
 
           if (rawText) {
-            const parsed = JSON.parse(rawText)
+            const parsed = JSON.parse(stripJsonFences(rawText))
             if (Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
-              const cleanedTasks = parsed.tasks.slice(0, 5).map((t: { title?: string; points?: number; estimated_minutes?: number; reason?: string }) => ({
-                title: String(t.title || 'Focus task').slice(0, 150),
-                points: Math.min(25, Math.max(5, Number(t.points) || 15)),
-                estimated_minutes: Number(t.estimated_minutes) || 30,
-                reason: String(t.reason || 'Core milestone toward goal'),
-              }))
+              const cleanedTasks = parsed.tasks
+                .slice(0, 5)
+                .map(
+                  (t: {
+                    title?: unknown
+                    points?: unknown
+                    estimated_minutes?: unknown
+                    reason?: unknown
+                  }) => ({
+                    title: String(t.title || 'Focus task').trim().slice(0, 120),
+                    points: Math.min(25, Math.max(5, Math.round(Number(t.points) || 15))),
+                    estimated_minutes: Math.min(
+                      180,
+                      Math.max(10, Math.round(Number(t.estimated_minutes) || 30))
+                    ),
+                    reason: String(t.reason || 'Core milestone toward goal').trim().slice(0, 200),
+                  })
+                )
 
               return NextResponse.json({ tasks: cleanedTasks, source: 'gemini' })
             }
           }
         }
-      } catch (geminiErr) {
-        console.warn('Gemini API call failed, using heuristic fallback:', geminiErr)
+      } catch {
+        // Silent fallback so raw API errors or secrets never leak in logs or responses
       }
     }
 
-    // Graceful Intelligent Fallback (if API key not configured or offline)
+    // Graceful Intelligent Fallback (if API key not configured or temporarily unavailable)
     const fallbackTasks = [
       {
         title: `Define scope & clear plan for "${goal.slice(0, 40)}"`,
@@ -123,19 +147,19 @@ Return ONLY a valid JSON object matching this exact schema, without markdown for
         reason: 'Eliminate friction by structuring requirements first',
       },
       {
-        title: `Execute 45-min deep focus session on core components`,
+        title: 'Execute 45-min deep focus session on core components',
         points: 20,
         estimated_minutes: 45,
         reason: 'Tackle the highest-effort barrier while willpower is high',
       },
       {
-        title: `Review progress, verify deliverables & test milestones`,
+        title: 'Review progress, verify deliverables & test milestones',
         points: 15,
         estimated_minutes: 25,
         reason: 'Ensure quality standards and close outstanding blockers',
       },
       {
-        title: `Organize notes & plan follow-up questline`,
+        title: 'Organize notes & plan follow-up questline',
         points: 10,
         estimated_minutes: 15,
         reason: 'Lock in retention and set up momentum for tomorrow',
