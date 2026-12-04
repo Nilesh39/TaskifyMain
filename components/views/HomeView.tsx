@@ -56,6 +56,7 @@ export function HomeView() {
     profile,
     tasks,
     todayStats,
+    localToday,
     createTask,
     completeTask,
     deleteTask,
@@ -155,9 +156,7 @@ export function HomeView() {
     }
   }
 
-  const localToday = getLocalTodayDateString()
-
-  // Filter tasks strictly for today's local date
+  // Filter tasks strictly for today's local date (auto-updates at 12:00 AM via context)
   const todayTasks = tasks.filter((t) => t.scheduled_date === localToday)
   const activeTodayTasks = todayTasks.filter((t) => t.status === 'active')
   const completedTodayTasks = todayTasks.filter((t) => t.status === 'completed')

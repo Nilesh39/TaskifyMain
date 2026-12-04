@@ -47,6 +47,9 @@ interface TaskifyContextType {
   ledger: LedgerEntry[]
   userEmail?: string
   toasts: Toast[]
+  localToday: string
+  dataVersion: number
+  liveStatus: 'live' | 'syncing' | 'offline'
   notificationsEnabled: boolean
   toggleNotifications: () => Promise<boolean>
   addToast: (toast: Omit<Toast, 'id'>) => void
@@ -130,6 +133,9 @@ export function TaskifyProvider({
   })
   const [toasts, setToasts] = useState<Toast[]>([])
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(false)
+  const [localToday, setLocalToday] = useState<string>(getLocalTodayDateString)
+  const [dataVersion, setDataVersion] = useState<number>(0)
+  const [liveStatus, setLiveStatus] = useState<'live' | 'syncing' | 'offline'>('live')
 
   // Server time offset tracking & stable refs to avoid effect re-fetch loops
   const serverOffsetMsRef = useRef<number>(0)
@@ -137,6 +143,16 @@ export function TaskifyProvider({
   const activeSessionRef = useRef<ActiveSession | null>(initialActiveSession)
   activeSessionRef.current = activeSession
   const hasInitialSSRDataRef = useRef<boolean>(Boolean(initialProfile))
+  const broadcastRef = useRef<BroadcastChannel | null>(null)
+  const isRefreshingRef = useRef<boolean>(false)
+
+  const notifyOtherTabs = useCallback(() => {
+    try {
+      broadcastRef.current?.postMessage({ type: 'sync', ts: Date.now() })
+    } catch {
+      // Ignore BroadcastChannel errors on older browsers
+    }
+  }, [])
 
   const addToast = useCallback((toast: Omit<Toast, 'id'>) => {
     const id = Math.random().toString(36).substring(2, 9)
@@ -195,51 +211,76 @@ export function TaskifyProvider({
   }, [addToast])
 
   // Full data refresh (parallelized for single round-trip latency)
-  const refreshData = useCallback(async () => {
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-      if (!user) return
-      setCurrentUserEmail(user.email)
+  const refreshData = useCallback(
+    async (options?: { broadcast?: boolean; silent?: boolean }) => {
+      if (isRefreshingRef.current) return
+      isRefreshingRef.current = true
+      if (!options?.silent) {
+        setLiveStatus((prev) => (prev === 'offline' ? 'offline' : 'syncing'))
+      }
 
-      const [profileRes, tasksRes, statsRes, invRes, ledgerRes] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', user.id).single(),
-        supabase
-          .from('tasks')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('scheduled_date', { ascending: true })
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('daily_stats')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('stat_date', { ascending: false })
-          .limit(60),
-        supabase
-          .from('inventory')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('wallet_ledger')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(25),
-        syncActiveSession(),
-      ])
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+        if (!user) return
+        setCurrentUserEmail(user.email)
 
-      if (profileRes.data) setProfile(profileRes.data)
-      if (tasksRes.data) setTasks(tasksRes.data)
-      if (statsRes.data) setDailyStats(statsRes.data)
-      if (invRes.data) setInventory(invRes.data)
-      if (ledgerRes.data) setLedger(ledgerRes.data)
-    } catch (e) {
-      console.warn('Background sync notice:', e)
-    }
-  }, [supabase, syncActiveSession])
+        const [profileRes, tasksRes, statsRes, invRes, ledgerRes] = await Promise.all([
+          supabase.from('profiles').select('*').eq('id', user.id).single(),
+          supabase
+            .from('tasks')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('scheduled_date', { ascending: true })
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('daily_stats')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('stat_date', { ascending: false })
+            .limit(60),
+          supabase
+            .from('inventory')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false }),
+          supabase
+            .from('wallet_ledger')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(25),
+          syncActiveSession(),
+        ])
+
+        if (profileRes.data) setProfile(profileRes.data)
+        if (tasksRes.data) setTasks(tasksRes.data)
+        if (statsRes.data) setDailyStats(statsRes.data)
+        if (invRes.data) setInventory(invRes.data)
+        if (ledgerRes.data) setLedger(ledgerRes.data)
+
+        setDataVersion((v) => v + 1)
+        setLiveStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'live')
+
+        if (options?.broadcast) {
+          notifyOtherTabs()
+        }
+      } catch (e) {
+        console.warn('Background sync notice:', e)
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setLiveStatus('offline')
+        }
+      } finally {
+        isRefreshingRef.current = false
+      }
+    },
+    [supabase, syncActiveSession, notifyOtherTabs]
+  )
+
+  const syncAndBroadcast = useCallback(async () => {
+    await refreshData({ broadcast: true, silent: true })
+  }, [refreshData])
 
   // Initial mount: SSR already loaded profile/tasks/stats/inventory/ledger;
   // only sync active timer if a session is running, or fetch if SSR didn't provide data.
@@ -250,6 +291,159 @@ export function TaskifyProvider({
       syncActiveSession()
     }
   }, [refreshData, syncActiveSession])
+
+  // Midnight local date rollover check (auto-unlocks future quests at 12:00 AM without refresh)
+  useEffect(() => {
+    const checkDateInterval = setInterval(() => {
+      const current = getLocalTodayDateString()
+      setLocalToday((prev) => (prev !== current ? current : prev))
+    }, 15000)
+    return () => clearInterval(checkDateInterval)
+  }, [])
+
+  // Cross-tab BroadcastChannel + online/offline + visible-tab live heartbeat
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    if ('BroadcastChannel' in window) {
+      const channel = new BroadcastChannel('taskify-live-sync')
+      broadcastRef.current = channel
+      channel.onmessage = () => {
+        refreshData({ silent: true })
+      }
+    }
+
+    const handleOnline = () => {
+      setLiveStatus('live')
+      refreshData({ silent: true })
+    }
+    const handleOffline = () => {
+      setLiveStatus('offline')
+    }
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+
+    const heartbeat = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        refreshData({ silent: true })
+      }
+    }, 20000)
+
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+      clearInterval(heartbeat)
+      broadcastRef.current?.close()
+      broadcastRef.current = null
+    }
+  }, [refreshData])
+
+  // Supabase Realtime WebSocket subscription across all user tables
+  const userId = profile?.id && profile.id !== 'unauthenticated' ? profile.id : null
+  useEffect(() => {
+    if (!userId) return
+
+    const channel = supabase
+      .channel(`taskify-realtime-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+        (payload) => {
+          if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
+            setProfile(payload.new as Profile)
+            setDataVersion((v) => v + 1)
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tasks', filter: `user_id=eq.${userId}` },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const incoming = payload.new as Task
+            setTasks((prev) =>
+              prev.some((t) => t.id === incoming.id) ? prev : [incoming, ...prev]
+            )
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as Task
+            setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
+          } else if (payload.eventType === 'DELETE') {
+            const removed = payload.old as { id?: string }
+            if (removed?.id) {
+              setTasks((prev) => prev.filter((t) => t.id !== removed.id))
+            }
+          }
+          setDataVersion((v) => v + 1)
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'daily_stats', filter: `user_id=eq.${userId}` },
+        (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const stat = payload.new as DailyStat
+            setDailyStats((prev) => {
+              const exists = prev.some((s) => s.stat_date === stat.stat_date)
+              if (exists) {
+                return prev.map((s) => (s.stat_date === stat.stat_date ? stat : s))
+              }
+              return [stat, ...prev]
+            })
+            setDataVersion((v) => v + 1)
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'inventory', filter: `user_id=eq.${userId}` },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const item = payload.new as InventoryItem
+            setInventory((prev) =>
+              prev.some((i) => i.id === item.id) ? prev : [item, ...prev]
+            )
+          } else if (payload.eventType === 'UPDATE') {
+            const item = payload.new as InventoryItem
+            setInventory((prev) => prev.map((i) => (i.id === item.id ? item : i)))
+          } else if (payload.eventType === 'DELETE') {
+            const oldItem = payload.old as { id?: string }
+            if (oldItem?.id) {
+              setInventory((prev) => prev.filter((i) => i.id !== oldItem.id))
+            }
+          }
+          setDataVersion((v) => v + 1)
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'active_sessions', filter: `user_id=eq.${userId}` },
+        () => {
+          syncActiveSession()
+          setDataVersion((v) => v + 1)
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'wallet_ledger', filter: `user_id=eq.${userId}` },
+        (payload) => {
+          const entry = payload.new as LedgerEntry
+          setLedger((prev) =>
+            prev.some((l) => l.id === entry.id) ? prev : [entry, ...prev].slice(0, 25)
+          )
+          setDataVersion((v) => v + 1)
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setLiveStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'live')
+        }
+      })
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [supabase, userId, syncActiveSession])
 
   // Strict anti-cheat timer loop:
   // Derived strictly from ends_at - (Date.now() + serverOffsetMs)
@@ -279,7 +473,7 @@ export function TaskifyProvider({
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         syncActiveSession()
-        refreshData()
+        refreshData({ silent: true })
       }
     }
 
@@ -442,7 +636,7 @@ export function TaskifyProvider({
       })
     }
 
-    await refreshData()
+    await syncAndBroadcast()
   }
 
   const completeTask = async (taskId: string) => {
@@ -517,9 +711,9 @@ export function TaskifyProvider({
         })
       }
 
-      await refreshData()
+      await syncAndBroadcast()
     } catch (err: unknown) {
-      await refreshData()
+      await refreshData({ silent: true })
       const message = err instanceof Error ? err.message : 'Error completing quest'
       addToast({ title: 'Completion Failed', message, type: 'error' })
       throw err
@@ -554,7 +748,7 @@ export function TaskifyProvider({
       type: 'success',
     })
 
-    await refreshData()
+    await syncAndBroadcast()
   }
 
   const deleteTask = async (taskId: string) => {
@@ -581,7 +775,7 @@ export function TaskifyProvider({
       })
     }
 
-    await refreshData()
+    await syncAndBroadcast()
   }
 
   // 2. Rewards & Session Operations
@@ -604,7 +798,7 @@ export function TaskifyProvider({
       type: 'success',
     })
 
-    await refreshData()
+    await syncAndBroadcast()
   }
 
   const useInventory = async (inventoryId: string) => {
@@ -625,7 +819,7 @@ export function TaskifyProvider({
       type: 'success',
     })
 
-    await refreshData()
+    await syncAndBroadcast()
   }
 
   const topUpSession = async (sessionId: string, extraMinutes: number) => {
@@ -646,7 +840,7 @@ export function TaskifyProvider({
       type: 'success',
     })
 
-    await refreshData()
+    await syncAndBroadcast()
   }
 
   const cancelSession = async (sessionId: string) => {
@@ -667,7 +861,7 @@ export function TaskifyProvider({
       type: 'warning',
     })
 
-    await refreshData()
+    await syncAndBroadcast()
     return { refundPoints: json.refund_points }
   }
 
@@ -691,12 +885,11 @@ export function TaskifyProvider({
       type: 'success',
     })
 
-    await refreshData()
+    await syncAndBroadcast()
   }
 
-  // Today's Stats
-  const todayStr = getLocalTodayDateString()
-  const todayStats = dailyStats.find((s) => s.stat_date === todayStr) || null
+  // Today's Stats (uses reactive localToday so midnight rollover updates live)
+  const todayStats = dailyStats.find((s) => s.stat_date === localToday) || null
 
   return (
     <TaskifyContext.Provider
@@ -712,6 +905,9 @@ export function TaskifyProvider({
         ledger,
         userEmail: currentUserEmail,
         toasts,
+        localToday,
+        dataVersion,
+        liveStatus,
         notificationsEnabled,
         toggleNotifications,
         addToast,

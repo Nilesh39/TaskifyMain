@@ -1306,3 +1306,29 @@ BEGIN
     );
 END;
 $$;
+
+-- ------------------------------------------------------------------------------
+-- 11. ENABLE SUPABASE REALTIME FOR LIVE UI UPDATES (RLS-FILTERED)
+-- ------------------------------------------------------------------------------
+DO $$
+DECLARE
+    v_tbl TEXT;
+BEGIN
+    FOREACH v_tbl IN ARRAY ARRAY[
+        'profiles',
+        'tasks',
+        'daily_stats',
+        'inventory',
+        'active_sessions',
+        'wallet_ledger'
+    ]
+    LOOP
+        BEGIN
+            EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', v_tbl);
+        EXCEPTION
+            WHEN duplicate_object THEN NULL;
+            WHEN undefined_object THEN NULL;
+        END;
+    END LOOP;
+END;
+$$;

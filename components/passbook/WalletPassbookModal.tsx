@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react'
 import { Database, LedgerType } from '@/types/database.types'
+import { useTaskify } from '@/lib/taskify-context'
 import { 
   X, 
   FileText, 
@@ -23,6 +24,7 @@ interface WalletPassbookModalProps {
 }
 
 export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProps) {
+  const { dataVersion } = useTaskify()
   const [entries, setEntries] = useState<LedgerEntry[]>([])
   const [filterType, setFilterType] = useState<string>('all')
   const [page, setPage] = useState<number>(1)
@@ -57,7 +59,7 @@ export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProp
     if (isOpen) {
       fetchLedger(page, filterType)
     }
-  }, [isOpen, page, filterType, fetchLedger])
+  }, [isOpen, page, filterType, dataVersion, fetchLedger])
 
   if (!isOpen) return null
 

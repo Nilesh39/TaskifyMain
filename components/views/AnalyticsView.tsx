@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react'
 import { Database } from '@/types/database.types'
+import { useTaskify } from '@/lib/taskify-context'
 import { 
   BarChart3, 
   TrendingUp, 
@@ -63,6 +64,7 @@ export function AnalyticsView({
   tasks,
   inventory,
 }: AnalyticsViewProps) {
+  const { dataVersion } = useTaskify()
   const now = new Date()
   const initialMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
@@ -70,11 +72,11 @@ export function AnalyticsView({
   const [monthlyData, setMonthlyData] = useState<MonthlyAnalyticsData | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
 
-  // Fetch monthly analytics from /api/analytics/monthly?month=YYYY-MM
-  const fetchMonthlyAnalytics = useCallback(async (m: string) => {
-    setLoading(true)
+  // Fetch monthly analytics from /api/analytics/monthly?month=YYYY-MM (auto-updates live via dataVersion)
+  const fetchMonthlyAnalytics = useCallback(async (m: string, quiet = false) => {
+    if (!quiet) setLoading(true)
     try {
-      const res = await fetch(`/api/analytics/monthly?month=${m}`)
+      const res = await fetch(`/api/analytics/monthly?month=${m}`, { cache: 'no-store' })
       if (res.ok) {
         const json = await res.json()
         setMonthlyData(json)
@@ -87,8 +89,8 @@ export function AnalyticsView({
   }, [])
 
   useEffect(() => {
-    fetchMonthlyAnalytics(selectedMonth)
-  }, [selectedMonth, fetchMonthlyAnalytics])
+    fetchMonthlyAnalytics(selectedMonth, dataVersion > 0 && monthlyData !== null)
+  }, [selectedMonth, dataVersion, fetchMonthlyAnalytics])
 
   const handlePrevMonth = () => {
     const [y, m] = selectedMonth.split('-').map(Number)

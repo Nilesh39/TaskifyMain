@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react'
 import { Database } from '@/types/database.types'
-import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
+import { useTaskify } from '@/lib/taskify-context'
 import { 
   Calendar as CalendarIcon, 
   ChevronLeft, 
@@ -34,8 +34,7 @@ function getNextDayString(dateStr: string): string {
 }
 
 export function CalendarView() {
-  const { tasks, createTask, completeTask, deleteTask, notificationsEnabled, toggleNotifications, addToast } = useTaskify()
-  const localToday = getLocalTodayDateString()
+  const { tasks, localToday, createTask, completeTask, deleteTask, notificationsEnabled, toggleNotifications, addToast } = useTaskify()
 
   const [selectedDate, setSelectedDate] = useState<string>(localToday)
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Database } from '@/types/database.types'
-import { getLocalTodayDateString, TaskifyProvider, useTaskify } from '@/lib/taskify-context'
+import { TaskifyProvider, useTaskify } from '@/lib/taskify-context'
 import { usePwaInstall } from '@/lib/use-pwa-install'
 import { BottomNav, NavTab } from './BottomNav'
 import { DesktopSidebar } from './DesktopSidebar'
@@ -16,7 +16,7 @@ import { LockingAppsView } from '../views/LockingAppsView'
 import { ProfileView } from '../views/ProfileView'
 import { ActiveTimerWidget } from '../timer/ActiveTimerWidget'
 import { ToastContainer } from '../notifications/ToastContainer'
-import { Gamepad2, Coins, ShieldCheck, Plus, Calendar as CalendarIcon, WifiOff } from 'lucide-react'
+import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff } from 'lucide-react'
 import { TaskModal } from '../modals/TaskModal'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -66,7 +66,7 @@ const TAB_META: Record<NavTab, { title: string; subtitle: string }> = {
 function InnerAppShell() {
   const router = useRouter()
   const supabase = createClient()
-  const { profile, inventory, tasks, dailyStats, todayStats, ledger, userEmail, addToast } = useTaskify()
+  const { profile, inventory, tasks, dailyStats, todayStats, ledger, userEmail, localToday, liveStatus, addToast } = useTaskify()
   const { canPromptInstall, isInstalled, isIos, triggerInstall } = usePwaInstall()
 
   const [activeTab, setActiveTab] = useState<NavTab>('home')
@@ -114,7 +114,6 @@ function InnerAppShell() {
   const level = profile?.level ?? 'Beginner'
   const pointsEarnedToday = todayStats?.points_earned ?? 0
   const availableVoucherCount = inventory.filter((i) => i.status === 'available').length
-  const localToday = getLocalTodayDateString()
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
@@ -158,9 +157,19 @@ function InnerAppShell() {
                       {level}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-medium truncate">
-                    <ShieldCheck className="w-3 h-3 shrink-0" />
-                    <span className="truncate">Anti-Cheat Guarded</span>
+                  <div className="flex items-center gap-1.5 text-[10px] font-medium truncate">
+                    <span
+                      className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
+                        liveStatus === 'offline'
+                          ? 'bg-red-400'
+                          : liveStatus === 'syncing'
+                          ? 'bg-amber-400 animate-ping'
+                          : 'bg-emerald-400 animate-pulse'
+                      }`}
+                    />
+                    <span className={liveStatus === 'offline' ? 'text-red-300' : 'text-emerald-400 truncate'}>
+                      {liveStatus === 'offline' ? 'Offline' : liveStatus === 'syncing' ? 'Syncing...' : 'Live Sync'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -197,6 +206,30 @@ function InnerAppShell() {
             </div>
 
             <div className="flex items-center gap-3">
+              <div
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${
+                  liveStatus === 'offline'
+                    ? 'bg-red-950/40 border-red-500/30 text-red-300'
+                    : liveStatus === 'syncing'
+                    ? 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+                    : 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                }`}
+                title="Real-time database & cross-tab synchronization active"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    liveStatus === 'offline'
+                      ? 'bg-red-400'
+                      : liveStatus === 'syncing'
+                      ? 'bg-amber-400 animate-ping'
+                      : 'bg-emerald-400 animate-pulse'
+                  }`}
+                />
+                <span>
+                  {liveStatus === 'offline' ? 'Offline' : liveStatus === 'syncing' ? 'Syncing' : 'Live'}
+                </span>
+              </div>
+
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#121624] border border-[#1e263d] text-xs text-slate-300 font-mono">
                 <CalendarIcon className="w-3.5 h-3.5 text-cyan-400" />
                 <span>{localToday}</span>
