@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   BarChart3,
   User,
+  Lock,
   Gamepad2,
   ShieldCheck,
   Coins,
@@ -75,6 +76,15 @@ export function DesktopSidebar({
       icon: BarChart3,
       activeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-[0_0_20px_rgba(245,158,11,0.12)]',
       iconActiveClass: 'text-amber-400',
+    },
+    {
+      id: 'locking-apps' as NavTab,
+      label: 'Locking Apps',
+      sublabel: 'Focus App Blocker',
+      icon: Lock,
+      tag: 'Soon',
+      activeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 shadow-[0_0_20px_rgba(6,182,212,0.12)]',
+      iconActiveClass: 'text-cyan-400',
     },
     {
       id: 'profile' as NavTab,
@@ -202,6 +212,11 @@ export function DesktopSidebar({
               {item.badge !== undefined && (
                 <span className="bg-emerald-500 text-[#090b10] text-[10px] font-black rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center">
                   {item.badge}
+                </span>
+              )}
+              {'tag' in item && item.tag && (
+                <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 uppercase tracking-wider">
+                  {item.tag}
                 </span>
               )}
             </button>

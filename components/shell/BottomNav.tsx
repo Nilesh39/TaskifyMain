@@ -7,13 +7,14 @@ import {
   ShoppingBag,
   BarChart3,
   User,
+  Lock,
   MoreHorizontal,
   Plus,
   X,
   ChevronRight,
 } from 'lucide-react'
 
-export type NavTab = 'home' | 'calendar' | 'store' | 'analytics' | 'profile'
+export type NavTab = 'home' | 'calendar' | 'store' | 'analytics' | 'locking-apps' | 'profile'
 
 interface BottomNavProps {
   activeTab: NavTab
@@ -49,7 +50,8 @@ export function BottomNav({
     },
   ]
 
-  const isMoreTabActive = activeTab === 'analytics' || activeTab === 'profile'
+  const isMoreTabActive =
+    activeTab === 'analytics' || activeTab === 'locking-apps' || activeTab === 'profile'
 
   const handleSelectPrimary = (tab: NavTab) => {
     setIsMoreOpen(false)
@@ -106,6 +108,30 @@ export function BottomNav({
                   <div>
                     <div className="text-xs font-bold">Analytics & Streaks</div>
                     <div className="text-[10px] text-slate-400">Monthly 40-pt chart</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectMoreItem('locking-apps')}
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition ${
+                  activeTab === 'locking-apps'
+                    ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                    : 'text-slate-300 hover:bg-[#192036]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Lock className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold">Locking Apps</span>
+                      <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 uppercase">
+                        Soon
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400">Focus app blocker</div>
                   </div>
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
@@ -201,6 +227,8 @@ export function BottomNav({
               <span className="text-[10px] font-bold mt-0.5 leading-none tracking-tight">
                 {activeTab === 'analytics'
                   ? 'Stats'
+                  : activeTab === 'locking-apps'
+                  ? 'Locking'
                   : activeTab === 'profile'
                   ? 'Profile'
                   : 'More'}

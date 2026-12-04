@@ -40,6 +40,46 @@ body {
   box-shadow: 0 0 20px rgba(16, 185, 129, 0.25);
 }
 
+/* Locking Apps cool animations */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes orbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.6s ease-in-out infinite;
+}
+
+.animate-orbit-slow {
+  animation: orbitSpin 16s linear infinite;
+}
+
+.animate-orbit-reverse {
+  animation: orbitSpinReverse 22s linear infinite;
+}
+
 /* Custom scrollbar for dark mode */
 ::-webkit-scrollbar {
   width: 6px;

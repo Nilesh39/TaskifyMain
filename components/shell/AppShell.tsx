@@ -11,6 +11,7 @@ import { HomeView } from '../views/HomeView'
 import { CalendarView } from '../views/CalendarView'
 import { StoreView } from '../views/StoreView'
 import { AnalyticsView } from '../views/AnalyticsView'
+import { LockingAppsView } from '../views/LockingAppsView'
 import { ProfileView } from '../views/ProfileView'
 import { ActiveTimerWidget } from '../timer/ActiveTimerWidget'
 import { ToastContainer } from '../notifications/ToastContainer'
@@ -50,6 +51,10 @@ const TAB_META: Record<NavTab, { title: string; subtitle: string }> = {
   analytics: {
     title: 'Productivity & Streak Analytics',
     subtitle: 'Track consecutive 40-pt days, monthly output, and rank progression.',
+  },
+  'locking-apps': {
+    title: 'Locking Apps (Focus Guard)',
+    subtitle: 'Automated app blocking synced with your daily quest quota & Reward Store.',
   },
   profile: {
     title: 'Player Dossier & Passbook',
@@ -196,6 +201,8 @@ function InnerAppShell() {
               inventory={inventory}
             />
           )}
+
+          {activeTab === 'locking-apps' && <LockingAppsView />}
 
           {activeTab === 'profile' && (
             <ProfileView
