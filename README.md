@@ -2,6 +2,9 @@
 
 A gamified productivity platform with PostgreSQL anti-cheat security, daily goals (40 pts benchmark), immutable financial/points ledger, verifiable reward economy, monthly analytics with streaks, AI task breakdown, and offline JSON export.
 
+- **Vercel Project**: https://vercel.com/nilesh39s-projects/taskify-main
+- **GitHub Repository**: https://github.com/Nilesh39/TaskifyMain
+
 ---
 
 ## 🛠️ Tech Stack
