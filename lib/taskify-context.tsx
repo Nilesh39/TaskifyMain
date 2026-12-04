@@ -120,13 +120,22 @@ export function TaskifyProvider({
   const [currentUserEmail, setCurrentUserEmail] = useState<string | undefined>(userEmail)
 
   // Timer state
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(0)
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(() => {
+    if (initialActiveSession && initialActiveSession.status === 'running') {
+      const endsAtMs = new Date(initialActiveSession.ends_at).getTime()
+      return Math.max(0, Math.floor((endsAtMs - Date.now()) / 1000))
+    }
+    return 0
+  })
   const [toasts, setToasts] = useState<Toast[]>([])
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(false)
 
-  // Server time offset tracking
+  // Server time offset tracking & stable refs to avoid effect re-fetch loops
   const serverOffsetMsRef = useRef<number>(0)
   const notifiedTasksRef = useRef<Set<string>>(new Set())
+  const activeSessionRef = useRef<ActiveSession | null>(initialActiveSession)
+  activeSessionRef.current = activeSession
+  const hasInitialSSRDataRef = useRef<boolean>(Boolean(initialProfile))
 
   const addToast = useCallback((toast: Omit<Toast, 'id'>) => {
     const id = Math.random().toString(36).substring(2, 9)
@@ -141,7 +150,7 @@ export function TaskifyProvider({
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
-  // Sync session and server time
+  // Sync session and server time (stable callback — uses ref so state changes never re-trigger mount effects)
   const syncActiveSession = useCallback(async () => {
     try {
       const res = await fetch('/api/sessions/active', { cache: 'no-store' })
@@ -158,7 +167,7 @@ export function TaskifyProvider({
         const diffSecs = Math.max(0, Math.floor((endsAtMs - serverNow) / 1000))
         setRemainingSeconds(diffSecs)
       } else {
-        if (activeSession) {
+        if (activeSessionRef.current) {
           addToast({
             title: 'Session Concluded',
             message: 'Your active session has concluded.',
@@ -171,9 +180,9 @@ export function TaskifyProvider({
     } catch (err) {
       console.warn('Session sync error:', err)
     }
-  }, [activeSession, addToast])
+  }, [addToast])
 
-  // Full data refresh
+  // Full data refresh (parallelized for single round-trip latency)
   const refreshData = useCallback(async () => {
     try {
       const {
@@ -182,58 +191,53 @@ export function TaskifyProvider({
       if (!user) return
       setCurrentUserEmail(user.email)
 
-      // 1. Profile
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single()
-      if (profileData) setProfile(profileData)
+      const [profileRes, tasksRes, statsRes, invRes, ledgerRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        supabase
+          .from('tasks')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('scheduled_date', { ascending: true })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('daily_stats')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('stat_date', { ascending: false })
+          .limit(60),
+        supabase
+          .from('inventory')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('wallet_ledger')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(25),
+        syncActiveSession(),
+      ])
 
-      // 2. Tasks
-      const { data: tasksData } = await supabase
-        .from('tasks')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('scheduled_date', { ascending: true })
-        .order('created_at', { ascending: false })
-      if (tasksData) setTasks(tasksData)
-
-      // 3. Daily Stats
-      const { data: statsData } = await supabase
-        .from('daily_stats')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('stat_date', { ascending: false })
-      if (statsData) setDailyStats(statsData)
-
-      // 4. Inventory
-      const { data: invData } = await supabase
-        .from('inventory')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-      if (invData) setInventory(invData)
-
-      // 5. Ledger
-      const { data: ledgerData } = await supabase
-        .from('wallet_ledger')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-      if (ledgerData) setLedger(ledgerData)
-
-      // 6. Active Session
-      await syncActiveSession()
+      if (profileRes.data) setProfile(profileRes.data)
+      if (tasksRes.data) setTasks(tasksRes.data)
+      if (statsRes.data) setDailyStats(statsRes.data)
+      if (invRes.data) setInventory(invRes.data)
+      if (ledgerRes.data) setLedger(ledgerRes.data)
     } catch (e) {
       console.warn('Background sync notice:', e)
     }
   }, [supabase, syncActiveSession])
 
-  // Initial load
+  // Initial mount: SSR already loaded profile/tasks/stats/inventory/ledger;
+  // only sync active timer if a session is running, or fetch if SSR didn't provide data.
   useEffect(() => {
-    refreshData()
-  }, [refreshData])
+    if (!hasInitialSSRDataRef.current) {
+      refreshData()
+    } else if (activeSessionRef.current?.status === 'running') {
+      syncActiveSession()
+    }
+  }, [refreshData, syncActiveSession])
 
   // Strict anti-cheat timer loop:
   // Derived strictly from ends_at - (Date.now() + serverOffsetMs)

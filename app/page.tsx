@@ -29,55 +29,54 @@ export default async function HomePage() {
     user = authUser
 
     if (user) {
-      // 1. Fetch Profile
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single()
-      profile = profileData
+      // Execute all initial dashboard queries in parallel (1 round-trip instead of 6 sequential queries)
+      const [
+        profileRes,
+        tasksRes,
+        statsRes,
+        invRes,
+        sessionRes,
+        ledgerRes,
+      ] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        supabase
+          .from('tasks')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('daily_stats')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('stat_date', { ascending: false })
+          .limit(60),
+        supabase
+          .from('inventory')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('active_sessions')
+          .select('*')
+          .eq('user_id', user.id)
+          .eq('status', 'running')
+          .order('created_at', { ascending: false })
+          .limit(1),
+        supabase
+          .from('wallet_ledger')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(25),
+      ])
 
-      // 2. Fetch Tasks
-      const { data: tasksData } = await supabase
-        .from('tasks')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-      tasks = tasksData || []
-
-      // 3. Fetch Daily Stats
-      const { data: statsData } = await supabase
-        .from('daily_stats')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('stat_date', { ascending: false })
-      dailyStats = statsData || []
-
-      // 4. Fetch Inventory
-      const { data: invData } = await supabase
-        .from('inventory')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-      inventory = invData || []
-
-      // 5. Fetch Active Sessions
-      const { data: sessionData } = await supabase
-        .from('active_sessions')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('status', 'running')
-        .order('created_at', { ascending: false })
-        .limit(1)
-      activeSession = sessionData && sessionData.length > 0 ? sessionData[0] : null
-
-      // 6. Fetch Wallet Ledger
-      const { data: ledgerData } = await supabase
-        .from('wallet_ledger')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-      ledger = ledgerData || []
+      profile = profileRes.data
+      tasks = tasksRes.data || []
+      dailyStats = statsRes.data || []
+      inventory = invRes.data || []
+      activeSession =
+        sessionRes.data && sessionRes.data.length > 0 ? sessionRes.data[0] : null
+      ledger = ledgerRes.data || []
     }
   } catch (err) {
     console.warn('Supabase fetch notice (using defaults if uninitialized):', err)

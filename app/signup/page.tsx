@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState, Suspense } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient, formatAuthError } from '@/lib/supabase/client'
 import { 
@@ -16,7 +15,6 @@ import {
 } from 'lucide-react'
 
 function SignupForm() {
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -61,20 +59,18 @@ function SignupForm() {
 
       if (data.session) {
         // Direct session created (auto-confirm enabled)
-        setSuccessMsg('Account registered! Redirecting to Taskify shell...')
-        setTimeout(() => {
-          router.push('/')
-          router.refresh()
-        }, 1200)
+        setSuccessMsg('Account registered! Entering Taskify...')
+        window.location.assign('/')
+        return
       } else {
         // Confirmation email sent
         setSuccessMsg(
           'Registration successful! Please check your inbox to confirm your email before signing in.'
         )
+        setLoading(false)
       }
     } catch (err: unknown) {
       setErrorMsg(formatAuthError(err, 'Registration failed'))
-    } finally {
       setLoading(false)
     }
   }

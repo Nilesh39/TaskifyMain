@@ -35,20 +35,37 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  // Do not run on static assets
+  // Do not run on static assets or API routes (API routes validate JWT directly)
   const path = request.nextUrl.pathname
   const isAuthRoute = path.startsWith('/login') || path.startsWith('/signup') || path.startsWith('/auth')
   const isApiRoute = path.startsWith('/api')
 
-  // IMPORTANT: Avoid using supabase.auth.getSession() in server components / middleware
-  // because getSession() does not revalidate the token with the Supabase Auth server.
-  // Using supabase.auth.getUser() ensures token integrity.
+  if (isApiRoute) {
+    return supabaseResponse
+  }
+
+  // Fast-path: if there is no Supabase auth cookie at all, skip remote getUser() network call
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith('sb-') && c.name.includes('-auth-token'))
+
+  if (!hasAuthCookie) {
+    if (!isAuthRoute) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.searchParams.set('redirectedFrom', path)
+      return NextResponse.redirect(url)
+    }
+    return supabaseResponse
+  }
+
+  // Revalidate token with Supabase Auth server only when a session cookie exists
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
   // Protected routes: everything except /login, /signup, /auth/callback, and public static files
-  if (!user && !isAuthRoute && !isApiRoute) {
+  if (!user && !isAuthRoute) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.searchParams.set('redirectedFrom', path)

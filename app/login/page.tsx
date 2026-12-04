@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, Suspense } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient, formatAuthError } from '@/lib/supabase/client'
 import { 
@@ -17,7 +17,6 @@ import {
 } from 'lucide-react'
 
 function LoginForm() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const redirectedFrom = searchParams.get('redirectedFrom') || '/'
   const errorParam = searchParams.get('error')
@@ -50,13 +49,12 @@ function LoginForm() {
       }
 
       if (data.user) {
-        setSuccessMsg('Authentication successful! Initializing anti-cheat session...')
-        router.push(redirectedFrom)
-        router.refresh()
+        setSuccessMsg('Signed in! Entering Taskify...')
+        window.location.assign(redirectedFrom)
+        return
       }
     } catch (err: unknown) {
       setErrorMsg(formatAuthError(err, 'Failed to sign in'))
-    } finally {
       setLoading(false)
     }
   }
