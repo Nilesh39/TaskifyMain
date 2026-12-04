@@ -60,9 +60,9 @@ export function CalendarView() {
   const isTodaySelected = selectedDate === localToday
 
   return (
-    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+    <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
       {/* Header (Mobile full title, Desktop action bar) */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="lg:hidden">
           <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
             <CalendarIcon className="w-5 h-5 text-cyan-400" />
@@ -154,13 +154,16 @@ export function CalendarView() {
 
                   {dayTaskCount > 0 && (
                     <span
-                      className={`mt-0.5 text-[8px] lg:text-[10px] font-bold px-1.5 rounded-full ${
+                      className={`mt-0.5 text-[9px] lg:text-[10px] font-bold px-1.5 rounded-full leading-tight ${
                         isSelected
                           ? 'bg-black/30 text-white'
                           : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                       }`}
                     >
-                      {dayTaskCount} {dayTaskCount === 1 ? 'quest' : 'quests'}
+                      <span className="sm:hidden">{dayTaskCount}</span>
+                      <span className="hidden sm:inline">
+                        {dayTaskCount} {dayTaskCount === 1 ? 'quest' : 'quests'}
+                      </span>
                     </span>
                   )}
                 </button>
@@ -195,7 +198,7 @@ export function CalendarView() {
         {/* Right on Laptop / Stacked on Mobile: Notifications + Timeline */}
         <div className="order-1 lg:order-2 lg:col-span-5 space-y-5">
           {/* Web Notifications Permission Card & Toggle */}
-          <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 flex items-center justify-between gap-3 shadow-lg">
+          <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-lg">
             <div className="flex items-center gap-3">
               <div
                 className={`p-2.5 rounded-xl border ${

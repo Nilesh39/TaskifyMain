@@ -81,9 +81,9 @@ export function StoreView() {
   const usedVouchers = inventory.filter((i) => i.status === 'used')
 
   return (
-    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+    <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
       {/* Mobile Header Bar (< lg) */}
-      <div className="lg:hidden flex items-center justify-between">
+      <div className="lg:hidden flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-emerald-400" />
@@ -174,7 +174,7 @@ export function StoreView() {
         </div>
 
         {/* Live Cost Preview */}
-        <div className="p-4 rounded-xl bg-[#0a0c13] border border-[#1e263d] mb-5 flex items-center justify-between">
+        <div className="p-4 rounded-xl bg-[#0a0c13] border border-[#1e263d] mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-slate-400 text-xs block">Required Unlock Cost:</span>
             <div className="text-xl font-black text-amber-300 flex items-center gap-1.5">
@@ -207,7 +207,7 @@ export function StoreView() {
         </div>
 
         {/* Two Actions: "Start Immediately" & "Save to Inventory" */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() => handleUnlock('instant')}
@@ -284,7 +284,7 @@ export function StoreView() {
               return (
                 <div
                   key={item.id}
-                  className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d] flex items-center justify-between gap-3 shadow-md transition hover:border-emerald-500/40"
+                  className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md transition hover:border-emerald-500/40"
                 >
                   <div className="flex items-center gap-3">
                     <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">

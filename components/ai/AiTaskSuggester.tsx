@@ -110,7 +110,7 @@ export function AiTaskSuggester() {
             <Sparkles className="w-5 h-5 text-amber-300 animate-pulse" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-black text-white uppercase tracking-wider">
                 AI Questline Suggester
               </h3>
@@ -144,7 +144,7 @@ export function AiTaskSuggester() {
               e.preventDefault()
               handleSuggest(goal)
             }}
-            className="flex gap-2"
+            className="flex flex-col sm:flex-row gap-2 pt-3"
           >
             <div className="relative flex-1">
               <Bot className="w-4 h-4 text-purple-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -160,7 +160,7 @@ export function AiTaskSuggester() {
             <button
               type="submit"
               disabled={loading || !goal.trim()}
-              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 text-white text-xs font-bold transition shadow-md shadow-purple-600/25 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 text-white text-xs font-bold transition shadow-md shadow-purple-600/25 flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50 shrink-0"
             >
               {loading ? (
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -208,7 +208,7 @@ export function AiTaskSuggester() {
                 return (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl bg-[#0a0c13] border border-[#1e263d] flex items-center justify-between gap-3 hover:border-purple-500/30 transition shadow-sm"
+                    className="p-3 rounded-xl bg-[#0a0c13] border border-[#1e263d] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 hover:border-purple-500/30 transition shadow-sm"
                   >
                     <div className="min-w-0">
                       <h4 className="text-xs font-bold text-white truncate">{st.title}</h4>

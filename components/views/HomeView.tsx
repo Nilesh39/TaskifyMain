@@ -92,7 +92,7 @@ export function HomeView() {
   const level = profile?.level ?? 'Beginner'
 
   return (
-    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+    <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
       {/* 1. Mobile Header Bar: Wallet, Level, Daily Planning Bonus Pill (< lg) */}
       <div className="lg:hidden bg-[#111522] border border-[#1e263d] rounded-2xl p-4 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -154,10 +154,10 @@ export function HomeView() {
               : 'bg-gradient-to-br from-[#1c1214] to-[#121624] border-amber-500/40'
           }`}
         >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2.5 mb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div
-                className={`p-2.5 rounded-xl border ${
+                className={`p-2.5 rounded-xl border shrink-0 ${
                   isTargetMet
                     ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.5)]'
                     : 'bg-red-500/10 border-red-500/30 text-amber-400'
@@ -165,8 +165,8 @@ export function HomeView() {
               >
                 <Zap className="w-5 h-5 animate-pulse" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-sm font-black tracking-wide uppercase text-white">
                     Daily 40-Pt Energy Bar
                   </h2>
@@ -188,7 +188,7 @@ export function HomeView() {
               </div>
             </div>
 
-            <div className="text-right">
+            <div className="text-right shrink-0 ml-auto">
               <span
                 className={`text-2xl font-black font-mono ${
                   isTargetMet ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'text-amber-400'
@@ -320,14 +320,14 @@ export function HomeView() {
                 return (
                   <div
                     key={task.id}
-                    className="p-4 rounded-2xl bg-[#111522] hover:bg-[#141928] border border-[#1e263d] transition-all flex items-center justify-between gap-3 shadow-md"
+                    className="p-3.5 sm:p-4 rounded-2xl bg-[#111522] hover:bg-[#141928] border border-[#1e263d] transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {/* One-tap complete button */}
                       <button
                         onClick={() => handleComplete(task.id)}
                         disabled={isCompleting}
-                        className="p-2 rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition active:scale-90"
+                        className="p-2 rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition active:scale-90 shrink-0"
                         title="One-tap complete quest"
                       >
                         {isCompleting ? (
@@ -337,9 +337,9 @@ export function HomeView() {
                         )}
                       </button>
 
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <h4 className="text-sm font-bold text-white truncate">{task.title}</h4>
-                        <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
+                        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
                           {task.start_time && (
                             <span className="flex items-center gap-1 text-indigo-300 font-mono">
                               <Clock className="w-3 h-3 text-indigo-400" />
@@ -354,7 +354,7 @@ export function HomeView() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center justify-end gap-2 shrink-0 pl-11 sm:pl-0">
                       <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
                         +{task.points} pts
                       </span>

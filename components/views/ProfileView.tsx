@@ -123,7 +123,7 @@ export function ProfileView({
   }
 
   return (
-    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+    <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
       {/* Mobile Header (< lg) */}
       <div className="lg:hidden">
         <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
@@ -254,8 +254,8 @@ export function ProfileView({
         <div className="lg:col-span-7 space-y-5">
           {/* 2. Wallet Passbook (Bank-Style Immutable Audit History) */}
       <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-5 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <FileText className="w-4 h-4 text-purple-400" />
             <h3 className="text-sm font-extrabold text-white">Wallet Passbook</h3>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">
@@ -329,8 +329,8 @@ export function ProfileView({
 
       {/* 3. Offline Data Backup & Anti-Cheat Notice */}
       <div className="rounded-2xl bg-[#0f1320] border border-[#1e263d] p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <DatabaseIcon className="w-4 h-4 text-cyan-400" />
             <h4 className="text-sm font-extrabold text-white">Offline Data Backup</h4>
           </div>

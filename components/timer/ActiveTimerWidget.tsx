@@ -27,7 +27,7 @@ export function ActiveTimerWidget() {
 
   return (
     <>
-      <div className="sticky top-[61px] lg:top-0 z-30 w-full bg-gradient-to-r from-[#0d1f1c] via-[#11192b] to-[#1a1226] border-b border-emerald-500/40 px-3 lg:px-8 py-2 lg:py-3 shadow-xl backdrop-blur-md animate-in slide-in-from-top-2">
+      <div className="w-full bg-gradient-to-r from-[#0d1f1c] via-[#11192b] to-[#1a1226] border-b border-emerald-500/40 px-3 lg:px-8 py-2 lg:py-3 shadow-xl backdrop-blur-md animate-in slide-in-from-top-2">
         <div className="max-w-md lg:max-w-6xl mx-auto flex items-center justify-between gap-3">
           {/* Status & Live Clock */}
           <div className="flex items-center gap-2.5 lg:gap-4 min-w-0">

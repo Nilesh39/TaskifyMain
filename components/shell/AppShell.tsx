@@ -96,86 +96,89 @@ function InnerAppShell() {
 
       {/* MAIN CONTENT SHELL (Full width on mobile, offset by sidebar on laptop) */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
-        {/* MOBILE TOP BAR (< lg) */}
-        <header className="lg:hidden sticky top-0 z-40 bg-[#0c0f18]/95 backdrop-blur-md border-b border-[#1e263d] px-4 py-3 shadow-md">
-          <div className="max-w-md mx-auto flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30">
-                <Gamepad2 className="w-5 h-5" />
+        {/* UNIFIED STICKY TOP STACK (Zero overlap between Header and ActiveTimerWidget) */}
+        <div className="sticky top-0 z-40">
+          {/* MOBILE TOP BAR (< lg) */}
+          <header className="lg:hidden bg-[#0c0f18]/95 backdrop-blur-md border-b border-[#1e263d] px-4 py-3 shadow-md">
+            <div className="max-w-md mx-auto flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 shrink-0">
+                  <Gamepad2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-base font-black tracking-tight text-white">TASKIFY</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
+                      {level}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-medium truncate">
+                    <ShieldCheck className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Anti-Cheat Guarded</span>
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-base font-black tracking-tight text-white">TASKIFY</span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
-                    {level}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-medium">
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>Anti-Cheat Economy Guarded</span>
-                </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setActiveTab('store')}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition active:scale-95 group"
+                  title="View Reward Store & Balance"
+                >
+                  <Coins className="w-4 h-4 text-amber-400 group-hover:rotate-12 transition-transform" />
+                  <span className="text-sm font-extrabold text-amber-300">{walletBalance}</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-500">pts</span>
+                </button>
+
+                <button
+                  onClick={() => setIsQuickCreateOpen(true)}
+                  className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95 shadow-md shadow-indigo-600/25"
+                  title="Add Quest"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
               </div>
             </div>
+          </header>
 
-            <div className="flex items-center gap-2">
+          {/* LAPTOP / DESKTOP TOP WORKSPACE HEADER (lg+) */}
+          <header className="hidden lg:flex bg-[#0b0e17]/90 backdrop-blur-md border-b border-[#1e263d] px-8 py-4 items-center justify-between">
+            <div>
+              <h1 className="text-xl font-black tracking-tight text-white">
+                {TAB_META[activeTab].title}
+              </h1>
+              <p className="text-xs text-slate-400 mt-0.5">{TAB_META[activeTab].subtitle}</p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#121624] border border-[#1e263d] text-xs text-slate-300 font-mono">
+                <CalendarIcon className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{localToday}</span>
+              </div>
+
               <button
                 onClick={() => setActiveTab('store')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition active:scale-95 group"
-                title="View Reward Store & Balance"
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition group"
+                title="Open Reward Store"
               >
                 <Coins className="w-4 h-4 text-amber-400 group-hover:rotate-12 transition-transform" />
-                <span className="text-sm font-extrabold text-amber-300">{walletBalance}</span>
-                <span className="text-[10px] uppercase font-bold text-slate-500">pts</span>
+                <span className="text-sm font-black text-amber-300">{walletBalance}</span>
+                <span className="text-[11px] uppercase font-bold text-slate-500">pts</span>
               </button>
 
               <button
                 onClick={() => setIsQuickCreateOpen(true)}
-                className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95 shadow-md shadow-indigo-600/25"
-                title="Add Quest"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-md shadow-indigo-600/25 active:scale-95"
               >
                 <Plus className="w-4 h-4" />
+                <span>New Quest</span>
               </button>
             </div>
-          </div>
-        </header>
+          </header>
 
-        {/* LAPTOP / DESKTOP TOP WORKSPACE HEADER (lg+) */}
-        <header className="hidden lg:flex sticky top-0 z-30 bg-[#0b0e17]/90 backdrop-blur-md border-b border-[#1e263d] px-8 py-4 items-center justify-between">
-          <div>
-            <h1 className="text-xl font-black tracking-tight text-white">
-              {TAB_META[activeTab].title}
-            </h1>
-            <p className="text-xs text-slate-400 mt-0.5">{TAB_META[activeTab].subtitle}</p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#121624] border border-[#1e263d] text-xs text-slate-300 font-mono">
-              <CalendarIcon className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{localToday}</span>
-            </div>
-
-            <button
-              onClick={() => setActiveTab('store')}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition group"
-              title="Open Reward Store"
-            >
-              <Coins className="w-4 h-4 text-amber-400 group-hover:rotate-12 transition-transform" />
-              <span className="text-sm font-black text-amber-300">{walletBalance}</span>
-              <span className="text-[11px] uppercase font-bold text-slate-500">pts</span>
-            </button>
-
-            <button
-              onClick={() => setIsQuickCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-md shadow-indigo-600/25 active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Quest</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Persistent Strict Anti-Cheat Active Timer HUD */}
-        <ActiveTimerWidget />
+          {/* Persistent Strict Anti-Cheat Active Timer HUD */}
+          <ActiveTimerWidget />
+        </div>
 
         {/* Main View Container (Mobile: max-w-md centered | Laptop: max-w-6xl wide command grid) */}
         <main className="flex-1 w-full max-w-md lg:max-w-6xl mx-auto px-4 lg:px-8 pt-4 lg:py-6">
@@ -205,11 +208,12 @@ function InnerAppShell() {
         </main>
       </div>
 
-      {/* MOBILE BOTTOM NAVIGATION BAR (< lg) */}
+      {/* MOBILE BOTTOM PILL NAVIGATION BAR (< lg) */}
       <BottomNav
         activeTab={activeTab}
         onTabChange={(tab) => setActiveTab(tab)}
         inventoryCount={availableVoucherCount}
+        onNewQuest={() => setIsQuickCreateOpen(true)}
       />
 
       {/* Global In-App Toast Container */}
