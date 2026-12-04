@@ -345,6 +345,7 @@ export function CalendarView() {
       <TaskModal
         isOpen={isTaskModalOpen}
         onClose={() => setIsTaskModalOpen(false)}
+        defaultDate={selectedDate}
       />
     </div>
   )

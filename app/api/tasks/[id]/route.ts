@@ -5,34 +5,43 @@ import { createAdminClient } from '@/lib/supabase/admin'
 
 const uuidSchema = z.string().uuid('Invalid task ID format (UUID expected)')
 
-const updateTaskSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, 'Task title cannot be empty')
-    .max(255, 'Task title cannot exceed 255 characters')
-    .optional(),
-  points: z
-    .number()
-    .int('Points must be an integer')
-    .positive('Points must be greater than 0')
-    .optional(),
-  scheduled_date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'scheduled_date must be in YYYY-MM-DD format')
-    .optional(),
-  start_time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/, 'start_time must be HH:MM or HH:MM:SS')
-    .nullable()
-    .optional(),
-  end_time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/, 'end_time must be HH:MM or HH:MM:SS')
-    .nullable()
-    .optional(),
-  status: z.enum(['active', 'completed'] as const).optional(),
-})
+const updateTaskSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Task title cannot be empty')
+      .max(255, 'Task title cannot exceed 255 characters')
+      .optional(),
+    points: z
+      .number()
+      .int('Points must be an integer')
+      .min(1, 'Points must be greater than 0')
+      .max(100, 'Points cannot exceed 100')
+      .optional(),
+    scheduled_date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'scheduled_date must be in YYYY-MM-DD format')
+      .optional(),
+    start_time: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/, 'start_time must be HH:MM or HH:MM:SS')
+      .optional(),
+    end_time: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/, 'end_time must be HH:MM or HH:MM:SS')
+      .optional(),
+    status: z.enum(['active', 'completed'] as const).optional(),
+  })
+  .refine(
+    (data) =>
+      !(data.start_time && data.end_time) ||
+      data.end_time.slice(0, 5) > data.start_time.slice(0, 5),
+    {
+      message: 'End time must be after start time',
+      path: ['end_time'],
+    }
+  )
 
 interface RouteParams {
   params: Promise<{ id: string }>

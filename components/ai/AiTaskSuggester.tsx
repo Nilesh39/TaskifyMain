@@ -70,10 +70,19 @@ export function AiTaskSuggester() {
 
   const handleAddSuggestion = async (task: SuggestedTask, index: number) => {
     try {
+      const now = new Date()
+      const startMins = Math.min(23 * 60 + 30, Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 5) * 5)
+      const duration = Math.max(15, task.estimated_minutes || 30)
+      const endMins = Math.min(23 * 60 + 59, startMins + duration)
+      const fmt = (m: number) =>
+        `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+
       await createTask({
         title: task.title,
         points: task.points,
         scheduled_date: getLocalTodayDateString(),
+        start_time: fmt(startMins),
+        end_time: fmt(endMins),
       })
 
       setAddedIndexes((prev) => new Set(prev).add(index))

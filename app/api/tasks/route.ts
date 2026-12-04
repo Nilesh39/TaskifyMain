@@ -4,34 +4,38 @@ import { getAuthenticatedUser, handleZodError } from '@/lib/api-helpers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
-const createTaskSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, 'Task title cannot be empty')
-    .max(255, 'Task title cannot exceed 255 characters'),
-  points: z
-    .number()
-    .int('Points must be an integer')
-    .positive('Points must be greater than 0'),
-  scheduled_date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'scheduled_date must be in YYYY-MM-DD format'),
-  start_time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/, 'start_time must be HH:MM or HH:MM:SS')
-    .nullable()
-    .optional(),
-  end_time: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/, 'end_time must be HH:MM or HH:MM:SS')
-    .nullable()
-    .optional(),
-  local_date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'local_date must be in YYYY-MM-DD format')
-    .optional(),
-})
+const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)(:([0-5]\d))?$/
+
+const createTaskSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Task title is required')
+      .max(255, 'Task title cannot exceed 255 characters'),
+    points: z
+      .number()
+      .int('Points must be an integer')
+      .min(1, 'Points must be greater than 0')
+      .max(100, 'Points cannot exceed 100 per quest'),
+    scheduled_date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Scheduled date is required (YYYY-MM-DD)'),
+    start_time: z
+      .string()
+      .regex(timeRegex, 'Start time is required in HH:MM format'),
+    end_time: z
+      .string()
+      .regex(timeRegex, 'End time is required in HH:MM format'),
+    local_date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'local_date must be in YYYY-MM-DD format')
+      .optional(),
+  })
+  .refine((data) => data.end_time.slice(0, 5) > data.start_time.slice(0, 5), {
+    message: 'End time must be after start time',
+    path: ['end_time'],
+  })
 
 // GET /api/tasks: List tasks for the authenticated user
 export async function GET(request: Request) {
