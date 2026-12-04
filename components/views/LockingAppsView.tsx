@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Lock,
   ShieldCheck,
@@ -24,12 +24,29 @@ const PREVIEW_APPS = [
   { name: 'OTT / Reels', category: 'Streaming', icon: Tv, color: 'text-cyan-400', bg: 'bg-cyan-500/10 border-cyan-500/30' },
 ]
 
+const STORAGE_KEY = 'taskify_locking_apps_notified'
+
 export function LockingAppsView() {
   const { addToast } = useTaskify()
   const [notified, setNotified] = useState(false)
 
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(STORAGE_KEY) === 'true') {
+        setNotified(true)
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
+
   const handleStayTuned = () => {
     setNotified(true)
+    try {
+      localStorage.setItem(STORAGE_KEY, 'true')
+    } catch {
+      // Ignore storage errors
+    }
     addToast({
       title: 'Stay Tuned! 🔒',
       message: 'Locking Apps will release soon on the Taskify app. You are on the early-access radar!',

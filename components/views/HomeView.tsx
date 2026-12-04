@@ -1,8 +1,9 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Database } from '@/types/database.types'
 import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
+import { playChime, triggerHaptic } from '@/lib/sound'
 import { 
   Trophy, 
   Flame, 
@@ -20,7 +21,13 @@ import {
   Coins,
   Check,
   Zap,
-  Target
+  Target,
+  Timer,
+  Play,
+  Pause,
+  Square,
+  Repeat,
+  ListPlus,
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
 import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
@@ -28,14 +35,32 @@ import { AiTaskSuggester } from '@/components/ai/AiTaskSuggester'
 
 type Task = Database['public']['Tables']['tasks']['Row']
 
+function getTomorrowDateString(): string {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function getQuestFocusMinutes(task: Task): number {
+  if (task.start_time && task.end_time) {
+    const [sh, sm] = task.start_time.split(':').map(Number)
+    const [eh, em] = task.end_time.split(':').map(Number)
+    const diff = eh * 60 + em - (sh * 60 + sm)
+    if (diff > 0) return Math.min(120, Math.max(5, diff))
+  }
+  return 25
+}
+
 export function HomeView() {
   const {
     profile,
     tasks,
     todayStats,
+    createTask,
     completeTask,
     deleteTask,
     claimDailyBonus,
+    addToast,
   } = useTaskify()
 
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
@@ -43,6 +68,92 @@ export function HomeView() {
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null)
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null)
   const [claimingBonus, setClaimingBonus] = useState(false)
+  const [repeatingId, setRepeatingId] = useState<string | null>(null)
+  const [addingRoutine, setAddingRoutine] = useState(false)
+
+  // Deep-Work Quest Focus Timer State
+  const [focusTask, setFocusTask] = useState<Task | null>(null)
+  const [focusTotalSeconds, setFocusTotalSeconds] = useState(0)
+  const [focusSecondsLeft, setFocusSecondsLeft] = useState(0)
+  const [focusPaused, setFocusPaused] = useState(false)
+
+  useEffect(() => {
+    if (!focusTask || focusPaused) return
+
+    const timer = setInterval(() => {
+      setFocusSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer)
+          playChime('session-end')
+          triggerHaptic([40, 60, 40])
+          addToast({
+            title: 'Focus Block Complete! 🎯',
+            message: `"${focusTask.title}" timer finished. Tap Done to claim +${focusTask.points} pts!`,
+            type: 'success',
+          })
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [focusTask, focusPaused, addToast])
+
+  const startFocusSession = (task: Task) => {
+    const mins = getQuestFocusMinutes(task)
+    setFocusTask(task)
+    setFocusTotalSeconds(mins * 60)
+    setFocusSecondsLeft(mins * 60)
+    setFocusPaused(false)
+    triggerHaptic(20)
+  }
+
+  const stopFocusSession = () => {
+    setFocusTask(null)
+    setFocusSecondsLeft(0)
+    setFocusTotalSeconds(0)
+    setFocusPaused(false)
+  }
+
+  const handleRepeatTomorrow = async (task: Task) => {
+    setRepeatingId(task.id)
+    try {
+      await createTask({
+        title: task.title,
+        points: task.points,
+        scheduled_date: getTomorrowDateString(),
+        start_time: task.start_time ? task.start_time.slice(0, 5) : '09:00',
+        end_time: task.end_time ? task.end_time.slice(0, 5) : '09:30',
+      })
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to clone quest'
+      addToast({ title: 'Repeat Failed', message: msg, type: 'error' })
+    } finally {
+      setRepeatingId(null)
+    }
+  }
+
+  const handleLoadDailyRoutine = async () => {
+    setAddingRoutine(true)
+    const today = getLocalTodayDateString()
+    const routineQuests = [
+      { title: 'Morning Deep Work Session', points: 20, start_time: '09:00', end_time: '10:00' },
+      { title: 'Skill Study & Practice', points: 15, start_time: '14:00', end_time: '14:45' },
+      { title: 'Workout & Mobility', points: 10, start_time: '18:00', end_time: '18:30' },
+    ]
+    try {
+      for (const rq of routineQuests) {
+        await createTask({ ...rq, scheduled_date: today })
+      }
+      triggerHaptic([20, 40, 20])
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Could not add routine'
+      addToast({ title: 'Routine Error', message: msg, type: 'error' })
+    } finally {
+      setAddingRoutine(false)
+    }
+  }
 
   const localToday = getLocalTodayDateString()
 
@@ -277,7 +388,79 @@ export function HomeView() {
         <div className="order-2 lg:order-1 lg:col-span-7 space-y-6">
         {/* Section A: ACTIVE TASKS */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          {/* Active Deep-Work Focus Timer Card */}
+          {focusTask && (
+            <div className="rounded-2xl bg-gradient-to-br from-[#101830] via-[#141a33] to-[#0f172a] border border-cyan-500/40 p-4 shadow-[0_0_25px_rgba(6,182,212,0.18)] space-y-3 animate-in fade-in duration-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="p-2 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 shrink-0">
+                    <Timer className="w-4 h-4 animate-pulse" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 block">
+                      Deep-Work Focus Mode
+                    </span>
+                    <h4 className="text-xs sm:text-sm font-bold text-white truncate">
+                      {focusTask.title}
+                    </h4>
+                  </div>
+                </div>
+
+                <div className="text-xl sm:text-2xl font-black font-mono text-white tracking-tight">
+                  {String(Math.floor(focusSecondsLeft / 60)).padStart(2, '0')}:
+                  {String(focusSecondsLeft % 60).padStart(2, '0')}
+                </div>
+              </div>
+
+              <div className="w-full bg-[#090b10] h-2 rounded-full overflow-hidden border border-[#1e263d]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-1000"
+                  style={{
+                    width: `${
+                      focusTotalSeconds > 0
+                        ? Math.round(((focusTotalSeconds - focusSecondsLeft) / focusTotalSeconds) * 100)
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFocusPaused((p) => !p)}
+                  className="py-1.5 px-3 rounded-xl bg-[#182038] hover:bg-[#1f2a48] border border-[#283354] text-slate-200 text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  {focusPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                  <span>{focusPaused ? 'Resume' : 'Pause'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={stopFocusSession}
+                  className="py-1.5 px-3 rounded-xl bg-red-950/40 hover:bg-red-900/60 border border-red-500/30 text-red-300 text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <Square className="w-3 h-3" />
+                  <span>Stop</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const id = focusTask.id
+                    stopFocusSession()
+                    await handleComplete(id)
+                  }}
+                  className="py-1.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition active:scale-95"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Finish &amp; Claim +{focusTask.points} pts</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-extrabold text-white tracking-tight flex items-center gap-2">
                 <Target className="w-4 h-4 text-indigo-400" />
@@ -288,13 +471,26 @@ export function HomeView() {
               </span>
             </div>
 
-            <button
-              onClick={handleNewTask}
-              className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-md shadow-indigo-600/25 active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Quest</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleLoadDailyRoutine}
+                disabled={addingRoutine}
+                className="inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-[#151b2e] hover:bg-[#1c243d] text-cyan-300 border border-cyan-500/30 text-xs font-bold transition active:scale-95 disabled:opacity-50"
+                title="Add 3 balanced daily routine quests (+45 pts potential)"
+              >
+                <ListPlus className="w-3.5 h-3.5" />
+                <span>{addingRoutine ? 'Adding...' : 'Routine'}</span>
+              </button>
+
+              <button
+                onClick={handleNewTask}
+                className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-md shadow-indigo-600/25 active:scale-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Quest</span>
+              </button>
+            </div>
           </div>
 
           {activeTodayTasks.length === 0 ? (
@@ -354,10 +550,30 @@ export function HomeView() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-end gap-2 shrink-0 pl-11 sm:pl-0">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0 pl-11 sm:pl-0">
                       <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
                         +{task.points} pts
                       </span>
+
+                      <button
+                        type="button"
+                        onClick={() => startFocusSession(task)}
+                        className="py-1.5 px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition flex items-center gap-1 active:scale-95"
+                        title="Start deep-work focus timer for this quest"
+                      >
+                        <Timer className="w-3.5 h-3.5" />
+                        <span>Focus</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRepeatTomorrow(task)}
+                        disabled={repeatingId === task.id}
+                        className="p-1.5 rounded-xl text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 transition disabled:opacity-50"
+                        title="Repeat quest tomorrow"
+                      >
+                        <Repeat className="w-3.5 h-3.5" />
+                      </button>
 
                       <button
                         onClick={() => handleComplete(task.id)}
@@ -410,8 +626,18 @@ export function HomeView() {
                     </div>
                   </div>
 
-                  {/* Full Edit and Delete Controls */}
+                  {/* Repeat Tomorrow, Edit & Delete Controls */}
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleRepeatTomorrow(task)}
+                      disabled={repeatingId === task.id}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 transition disabled:opacity-50"
+                      title="Schedule this quest again tomorrow"
+                    >
+                      <Repeat className="w-3.5 h-3.5" />
+                    </button>
+
                     <button
                       onClick={() => handleEditTask(task)}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 transition"

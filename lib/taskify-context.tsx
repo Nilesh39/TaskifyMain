@@ -10,7 +10,7 @@ import React, {
   ReactNode,
 } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { playChime } from '@/lib/sound'
+import { playChime, triggerHaptic } from '@/lib/sound'
 import { Database } from '@/types/database.types'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -497,11 +497,25 @@ export function TaskifyProvider({
         throw new Error(detail || json.error || 'Failed to complete task')
       }
 
-      addToast({
-        title: 'Quest Completed! 🎉',
-        message: `+${json.points_awarded} pts verified and credited to your wallet.`,
-        type: 'success',
-      })
+      const prevTodayPoints = dailyStats.find((s) => s.stat_date === localToday)?.points_earned ?? 0
+      const crossedTarget = prevTodayPoints < 40 && Boolean(json.daily_target_met)
+
+      if (crossedTarget) {
+        triggerHaptic([35, 60, 35, 60, 80])
+        playChime('milestone')
+        addToast({
+          title: 'Daily 40-Pt Quota Unlocked! ⚡',
+          message: `+${json.points_awarded} pts verified! Energy bar is now SUCCESSFUL (100%).`,
+          type: 'success',
+        })
+      } else {
+        triggerHaptic([20, 40, 20])
+        addToast({
+          title: 'Quest Completed! 🎉',
+          message: `+${json.points_awarded} pts verified and credited to your wallet.`,
+          type: 'success',
+        })
+      }
 
       await refreshData()
     } catch (err: unknown) {
@@ -583,6 +597,7 @@ export function TaskifyProvider({
       throw new Error(json.error || 'Failed to unlock reward')
     }
 
+    triggerHaptic(25)
     addToast({
       title: mode === 'instant' ? 'Session Started Live' : 'Voucher Saved to Inventory',
       message: `Unlocked ${minutes} mins session. Deducted ${json.points_paid} pts.`,
@@ -603,6 +618,7 @@ export function TaskifyProvider({
       throw new Error(json.error || 'Failed to activate voucher')
     }
 
+    triggerHaptic(25)
     addToast({
       title: 'Voucher Activated',
       message: `Running session started for ${json.total_minutes} mins!`,

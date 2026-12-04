@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Database } from '@/types/database.types'
@@ -16,7 +16,7 @@ import { LockingAppsView } from '../views/LockingAppsView'
 import { ProfileView } from '../views/ProfileView'
 import { ActiveTimerWidget } from '../timer/ActiveTimerWidget'
 import { ToastContainer } from '../notifications/ToastContainer'
-import { Gamepad2, Coins, ShieldCheck, Plus, Calendar as CalendarIcon } from 'lucide-react'
+import { Gamepad2, Coins, ShieldCheck, Plus, Calendar as CalendarIcon, WifiOff } from 'lucide-react'
 import { TaskModal } from '../modals/TaskModal'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -71,6 +71,20 @@ function InnerAppShell() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('home')
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false)
+  const [isOnline, setIsOnline] = useState(true)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    setIsOnline(navigator.onLine)
+    const goOnline = () => setIsOnline(true)
+    const goOffline = () => setIsOnline(false)
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
 
   const handleInstallApp = async () => {
     const outcome = await triggerInstall()
@@ -210,6 +224,14 @@ function InnerAppShell() {
 
           {/* Persistent Strict Anti-Cheat Active Timer HUD */}
           <ActiveTimerWidget />
+
+          {/* Offline Mode Notice Banner */}
+          {!isOnline && (
+            <div className="w-full bg-amber-950/90 border-b border-amber-500/40 px-4 py-1.5 text-center text-[11px] font-bold text-amber-200 flex items-center justify-center gap-2">
+              <WifiOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Offline Mode — Reconnect to verify quests, points &amp; rewards.</span>
+            </div>
+          )}
         </div>
 
         {/* Main View Container (Mobile: max-w-md centered | Laptop: max-w-6xl wide command grid) */}

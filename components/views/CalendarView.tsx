@@ -20,14 +20,21 @@ import {
   Edit2,
   Trash2,
   Check,
+  Repeat,
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
 import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
 
 type Task = Database['public']['Tables']['tasks']['Row']
 
+function getNextDayString(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const dt = new Date(y, m - 1, d + 1)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
+
 export function CalendarView() {
-  const { tasks, completeTask, deleteTask, notificationsEnabled, toggleNotifications } = useTaskify()
+  const { tasks, createTask, completeTask, deleteTask, notificationsEnabled, toggleNotifications, addToast } = useTaskify()
   const localToday = getLocalTodayDateString()
 
   const [selectedDate, setSelectedDate] = useState<string>(localToday)
@@ -35,6 +42,7 @@ export function CalendarView() {
   const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null)
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null)
+  const [repeatingTaskId, setRepeatingTaskId] = useState<string | null>(null)
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(new Date())
 
   // Generate Month Matrix
@@ -83,6 +91,24 @@ export function CalendarView() {
   const handleEdit = (task: Task) => {
     setTaskToEdit(task)
     setIsTaskModalOpen(true)
+  }
+
+  const handleRepeatNextDay = async (task: Task) => {
+    setRepeatingTaskId(task.id)
+    try {
+      await createTask({
+        title: task.title,
+        points: task.points,
+        scheduled_date: getNextDayString(task.scheduled_date),
+        start_time: task.start_time ? task.start_time.slice(0, 5) : '09:00',
+        end_time: task.end_time ? task.end_time.slice(0, 5) : '09:30',
+      })
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Could not clone quest'
+      addToast({ title: 'Repeat Failed', message: msg, type: 'error' })
+    } finally {
+      setRepeatingTaskId(null)
+    }
   }
 
   return (
@@ -380,6 +406,16 @@ export function CalendarView() {
                               )}
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleRepeatNextDay(task)}
+                            disabled={repeatingTaskId === task.id}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/10 transition disabled:opacity-50"
+                            title="Clone quest to next day"
+                          >
+                            <Repeat className="w-3.5 h-3.5" />
+                          </button>
 
                           <button
                             type="button"
