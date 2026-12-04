@@ -81,9 +81,9 @@ export function StoreView() {
   const usedVouchers = inventory.filter((i) => i.status === 'used')
 
   return (
-    <div className="space-y-6 pb-24 animate-in fade-in duration-300">
-      {/* Header Bar */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+      {/* Mobile Header Bar (< lg) */}
+      <div className="lg:hidden flex items-center justify-between">
         <div>
           <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-emerald-400" />
@@ -101,8 +101,10 @@ export function StoreView() {
         </div>
       </div>
 
-      {/* Reward Unlocker Card */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 shadow-2xl relative overflow-hidden">
+      {/* Desktop 2-Column Storefront / Mobile Stack */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left on Laptop: Reward Unlocker Card */}
+        <div className="lg:col-span-6 rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 lg:p-6 shadow-2xl relative overflow-hidden">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-amber-400" />
@@ -248,8 +250,10 @@ export function StoreView() {
         </div>
       </div>
 
-      {/* Inventory Section: List Available Time Passes with "Use Now" */}
-      <div className="space-y-3 pt-2">
+      {/* Right on Laptop: Inventory & Anti-Cheat Protection */}
+      <div className="lg:col-span-6 space-y-5">
+        {/* Inventory Section: List Available Time Passes with "Use Now" */}
+        <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Ticket className="w-4 h-4 text-emerald-400" />
@@ -345,6 +349,8 @@ export function StoreView() {
         <div className="leading-relaxed">
           <span className="text-slate-200 font-semibold">Strict Anti-Cheat Timer Protection:</span> Active passes run against the PostgreSQL database server time. Closing the browser or locking your phone will never pause or cheat the clock.
         </div>
+      </div>
+      </div>
       </div>
     </div>
   )

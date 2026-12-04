@@ -60,10 +60,10 @@ export function CalendarView() {
   const isTodaySelected = selectedDate === localToday
 
   return (
-    <div className="space-y-6 pb-24 animate-in fade-in duration-300">
-      {/* Header */}
+    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+      {/* Header (Mobile full title, Desktop action bar) */}
       <div className="flex items-center justify-between">
-        <div>
+        <div className="lg:hidden">
           <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
             <CalendarIcon className="w-5 h-5 text-cyan-400" />
             <span>Future Calendar Planning</span>
@@ -73,262 +73,273 @@ export function CalendarView() {
           </p>
         </div>
 
+        <div className="hidden lg:flex items-center gap-2 text-xs text-slate-400">
+          <CalendarIcon className="w-4 h-4 text-cyan-400" />
+          <span>Click any date on the matrix to inspect or plan quests.</span>
+        </div>
+
         <button
           onClick={() => setIsTaskModalOpen(true)}
-          className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition shadow-md shadow-cyan-600/25 active:scale-95"
+          className="inline-flex items-center gap-1.5 py-1.5 lg:py-2 px-3 lg:px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition shadow-md shadow-cyan-600/25 active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>Plan Ahead</span>
         </button>
       </div>
 
-      {/* Web Notifications Permission Card & Toggle */}
-      <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 flex items-center justify-between gap-3 shadow-lg">
-        <div className="flex items-center gap-3">
-          <div
-            className={`p-2.5 rounded-xl border ${
-              notificationsEnabled
-                ? 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
-                : 'bg-slate-800 border-slate-700 text-slate-400'
-            }`}
-          >
-            {notificationsEnabled ? <Bell className="w-5 h-5 animate-pulse" /> : <BellOff className="w-5 h-5" />}
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Quest Start/End Reminders
-              </h3>
-              <span
-                className={`text-[9px] font-bold px-2 py-0.2 rounded-full uppercase border ${
-                  notificationsEnabled
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
-              >
-                {notificationsEnabled ? 'Enabled' : 'Disabled'}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              {notificationsEnabled
-                ? 'Web Notification API active. Alerts trigger when quest start times arrive.'
-                : 'Turn on notifications to receive time block reminders while app is open.'}
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={() => toggleNotifications()}
-          className={`py-2 px-3.5 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
-            notificationsEnabled
-              ? 'bg-[#181d2c] text-cyan-300 border border-[#232b40] hover:bg-[#20273c]'
-              : 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-600/20 active:scale-95'
-          }`}
-        >
-          <Bell className="w-3.5 h-3.5" />
-          <span>{notificationsEnabled ? 'Active' : 'Enable'}</span>
-        </button>
-      </div>
-
-      {/* Interactive Month Picker & Task Matrix */}
-      <div className="bg-[#111522] border border-[#1e263d] rounded-2xl p-4 shadow-xl">
-        <div className="flex items-center justify-between mb-4">
-          <button
-            onClick={prevMonth}
-            className="p-1.5 rounded-xl bg-[#171d30] hover:bg-[#1f2742] text-slate-300 border border-[#232b45] transition"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <span className="text-sm font-extrabold text-white tracking-wide">
-            {monthName}
-          </span>
-
-          <button
-            onClick={nextMonth}
-            className="p-1.5 rounded-xl bg-[#171d30] hover:bg-[#1f2742] text-slate-300 border border-[#232b45] transition"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Days of week header */}
-        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-          <span>Sun</span>
-          <span>Mon</span>
-          <span>Tue</span>
-          <span>Wed</span>
-          <span>Thu</span>
-          <span>Fri</span>
-          <span>Sat</span>
-        </div>
-
-        {/* Calendar Grid */}
-        <div className="grid grid-cols-7 gap-1.5">
-          {Array.from({ length: firstDayIndex }).map((_, i) => (
-            <div key={`empty-${i}`} className="h-10" />
-          ))}
-
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-            const dayNum = i + 1
-            const monthStr = String(month + 1).padStart(2, '0')
-            const dayStr = String(dayNum).padStart(2, '0')
-            const dateIso = `${year}-${monthStr}-${dayStr}`
-
-            const isSelected = selectedDate === dateIso
-            const isToday = dateIso === localToday
-            const dayTaskCount = tasks.filter((t) => t.scheduled_date === dateIso).length
-
-            return (
-              <button
-                key={dateIso}
-                onClick={() => setSelectedDate(dateIso)}
-                className={`h-11 rounded-xl flex flex-col items-center justify-center p-1 transition-all relative ${
-                  isSelected
-                    ? 'bg-gradient-to-b from-cyan-500 to-indigo-600 text-white font-extrabold shadow-lg shadow-cyan-500/25 scale-105 z-10'
-                    : isToday
-                    ? 'bg-[#182035] text-cyan-300 border border-cyan-500/40 font-bold'
-                    : 'bg-[#151928] hover:bg-[#1a2135] text-slate-300 border border-[#232b45]/60'
-                }`}
-              >
-                <span className="text-xs">{dayNum}</span>
-
-                {dayTaskCount > 0 && (
-                  <span
-                    className={`mt-0.5 text-[8px] font-bold px-1 rounded-full ${
-                      isSelected
-                        ? 'bg-black/30 text-white'
-                        : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-                    }`}
-                  >
-                    {dayTaskCount} {dayTaskCount === 1 ? 'quest' : 'quests'}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Selected Date Summary */}
-        <div className="mt-4 pt-3 border-t border-[#1e263d] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="text-slate-400">Selected:</span>
-            <span className="font-bold text-white">{selectedDate}</span>
-            {isTodaySelected && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                Today&apos;s Focus
-              </span>
-            )}
-            {isFutureDate && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                Future Planning
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-amber-400 font-semibold">Planned: {plannedPoints} pts</span>
-            <span className="text-emerald-400 font-semibold">Earned: {earnedPoints} pts</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Future Scheduling Rules Notice */}
-      {isFutureDate && (
-        <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-indigo-200 text-xs flex items-start gap-2.5">
-          <Info className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-          <div className="leading-relaxed">
-            <strong>Anti-Cheat Midnight Rule:</strong> Quests scheduled for future dates stay hidden from &ldquo;Today&apos;s Focus&rdquo; and will automatically become available for completion when your local system reaches <strong>12:00 AM</strong> on {selectedDate}.
-          </div>
-        </div>
-      )}
-
-      {/* Quests Scheduled for Selected Date */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Scheduled Timelines for {selectedDate}</span>
-          </h3>
-          <span className="text-xs text-slate-500">
-            {tasksForSelectedDate.length} Quests
-          </span>
-        </div>
-
-        {tasksForSelectedDate.length === 0 ? (
-          <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-6 text-center">
-            <CalendarIcon className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-xs font-semibold text-slate-300">
-              No quests scheduled for {selectedDate}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Schedule quests in advance to plan out your weekly productivity targets.
-            </p>
+      {/* Desktop 12-Col Split Workspace / Mobile Stack */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left on Laptop: Interactive Month Picker & Task Matrix */}
+        <div className="order-2 lg:order-1 lg:col-span-7 bg-[#111522] border border-[#1e263d] rounded-2xl p-4 lg:p-5 shadow-xl">
+          <div className="flex items-center justify-between mb-4">
             <button
-              onClick={() => setIsTaskModalOpen(true)}
-              className="mt-3 inline-flex items-center gap-1.5 py-1.5 px-3.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition"
+              onClick={prevMonth}
+              className="p-1.5 lg:p-2 rounded-xl bg-[#171d30] hover:bg-[#1f2742] text-slate-300 border border-[#232b45] transition"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Schedule for {selectedDate}</span>
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <span className="text-sm lg:text-base font-extrabold text-white tracking-wide">
+              {monthName}
+            </span>
+
+            <button
+              onClick={nextMonth}
+              className="p-1.5 lg:p-2 rounded-xl bg-[#171d30] hover:bg-[#1f2742] text-slate-300 border border-[#232b45] transition"
+            >
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-        ) : (
-          <div className="space-y-2.5">
-            {tasksForSelectedDate.map((task) => {
-              const isCompleted = task.status === 'completed'
+
+          {/* Days of week header */}
+          <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] lg:text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+            <span>Sun</span>
+            <span>Mon</span>
+            <span>Tue</span>
+            <span>Wed</span>
+            <span>Thu</span>
+            <span>Fri</span>
+            <span>Sat</span>
+          </div>
+
+          {/* Calendar Grid */}
+          <div className="grid grid-cols-7 gap-1.5 lg:gap-2">
+            {Array.from({ length: firstDayIndex }).map((_, i) => (
+              <div key={`empty-${i}`} className="h-11 lg:h-16" />
+            ))}
+
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const dayNum = i + 1
+              const monthStr = String(month + 1).padStart(2, '0')
+              const dayStr = String(dayNum).padStart(2, '0')
+              const dateIso = `${year}-${monthStr}-${dayStr}`
+
+              const isSelected = selectedDate === dateIso
+              const isToday = dateIso === localToday
+              const dayTaskCount = tasks.filter((t) => t.scheduled_date === dateIso).length
 
               return (
-                <div
-                  key={task.id}
-                  className={`p-4 rounded-2xl border transition-all ${
-                    isCompleted
-                      ? 'bg-[#0e111a]/60 border-[#1a2033] opacity-60'
-                      : 'bg-[#111522] hover:bg-[#141928] border-[#1e263d]'
+                <button
+                  key={dateIso}
+                  onClick={() => setSelectedDate(dateIso)}
+                  className={`h-11 lg:h-16 rounded-xl flex flex-col items-center justify-center p-1 transition-all relative ${
+                    isSelected
+                      ? 'bg-gradient-to-b from-cyan-500 to-indigo-600 text-white font-extrabold shadow-lg shadow-cyan-500/25 scale-105 z-10'
+                      : isToday
+                      ? 'bg-[#182035] text-cyan-300 border border-cyan-500/40 font-bold'
+                      : 'bg-[#151928] hover:bg-[#1a2135] text-slate-300 border border-[#232b45]/60'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`p-2 rounded-xl shrink-0 ${
-                          isCompleted
-                            ? 'text-emerald-400 bg-emerald-500/10'
-                            : 'text-cyan-400 bg-cyan-500/10 border border-cyan-500/20'
-                        }`}
-                      >
-                        {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
-                      </div>
+                  <span className="text-xs lg:text-sm">{dayNum}</span>
 
-                      <div className="min-w-0">
-                        <h4
-                          className={`text-sm font-semibold truncate ${
-                            isCompleted ? 'line-through text-slate-500' : 'text-white'
-                          }`}
-                        >
-                          {task.title}
-                        </h4>
-                        <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
-                          <span className="font-mono text-cyan-300">
-                            {task.start_time ? task.start_time.slice(0, 5) : 'Flexible'}
-                            {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
-                          </span>
-                          <span className="text-[10px] uppercase font-bold text-slate-500">
-                            {task.status}
+                  {dayTaskCount > 0 && (
+                    <span
+                      className={`mt-0.5 text-[8px] lg:text-[10px] font-bold px-1.5 rounded-full ${
+                        isSelected
+                          ? 'bg-black/30 text-white'
+                          : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                      }`}
+                    >
+                      {dayTaskCount} {dayTaskCount === 1 ? 'quest' : 'quests'}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Selected Date Summary */}
+          <div className="mt-4 pt-3 border-t border-[#1e263d] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-slate-400">Selected:</span>
+              <span className="font-bold text-white">{selectedDate}</span>
+              {isTodaySelected && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                  Today&apos;s Focus
+                </span>
+              )}
+              {isFutureDate && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  Future Planning
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="text-amber-400 font-semibold">Planned: {plannedPoints} pts</span>
+              <span className="text-emerald-400 font-semibold">Earned: {earnedPoints} pts</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right on Laptop / Stacked on Mobile: Notifications + Timeline */}
+        <div className="order-1 lg:order-2 lg:col-span-5 space-y-5">
+          {/* Web Notifications Permission Card & Toggle */}
+          <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 flex items-center justify-between gap-3 shadow-lg">
+            <div className="flex items-center gap-3">
+              <div
+                className={`p-2.5 rounded-xl border ${
+                  notificationsEnabled
+                    ? 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+              >
+                {notificationsEnabled ? <Bell className="w-5 h-5 animate-pulse" /> : <BellOff className="w-5 h-5" />}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                    Quest Start/End Reminders
+                  </h3>
+                  <span
+                    className={`text-[9px] font-bold px-2 py-0.2 rounded-full uppercase border ${
+                      notificationsEnabled
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                        : 'bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {notificationsEnabled ? 'Enabled' : 'Disabled'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {notificationsEnabled
+                    ? 'Web Notification API active. Alerts trigger when quest start times arrive.'
+                    : 'Turn on notifications to receive time block reminders while app is open.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => toggleNotifications()}
+              className={`py-2 px-3.5 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
+                notificationsEnabled
+                  ? 'bg-[#181d2c] text-cyan-300 border border-[#232b40] hover:bg-[#20273c]'
+                  : 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-600/20 active:scale-95'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>{notificationsEnabled ? 'Active' : 'Enable'}</span>
+            </button>
+          </div>
+
+          {/* Future Scheduling Rules Notice */}
+          {isFutureDate && (
+            <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-indigo-200 text-xs flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <strong>Anti-Cheat Midnight Rule:</strong> Quests scheduled for future dates stay hidden from &ldquo;Today&apos;s Focus&rdquo; and will automatically become available for completion when your local system reaches <strong>12:00 AM</strong> on {selectedDate}.
+              </div>
+            </div>
+          )}
+
+          {/* Quests Scheduled for Selected Date */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Scheduled Timelines for {selectedDate}</span>
+              </h3>
+              <span className="text-xs text-slate-500">
+                {tasksForSelectedDate.length} Quests
+              </span>
+            </div>
+
+            {tasksForSelectedDate.length === 0 ? (
+              <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-6 text-center">
+                <CalendarIcon className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                <p className="text-xs font-semibold text-slate-300">
+                  No quests scheduled for {selectedDate}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Schedule quests in advance to plan out your weekly productivity targets.
+                </p>
+                <button
+                  onClick={() => setIsTaskModalOpen(true)}
+                  className="mt-3 inline-flex items-center gap-1.5 py-1.5 px-3.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Schedule for {selectedDate}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5 lg:max-h-[420px] lg:overflow-y-auto lg:pr-1">
+                {tasksForSelectedDate.map((task) => {
+                  const isCompleted = task.status === 'completed'
+
+                  return (
+                    <div
+                      key={task.id}
+                      className={`p-4 rounded-2xl border transition-all ${
+                        isCompleted
+                          ? 'bg-[#0e111a]/60 border-[#1a2033] opacity-60'
+                          : 'bg-[#111522] hover:bg-[#141928] border-[#1e263d]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`p-2 rounded-xl shrink-0 ${
+                              isCompleted
+                                ? 'text-emerald-400 bg-emerald-500/10'
+                                : 'text-cyan-400 bg-cyan-500/10 border border-cyan-500/20'
+                            }`}
+                          >
+                            {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+                          </div>
+
+                          <div className="min-w-0">
+                            <h4
+                              className={`text-sm font-semibold truncate ${
+                                isCompleted ? 'line-through text-slate-500' : 'text-white'
+                              }`}
+                            >
+                              {task.title}
+                            </h4>
+                            <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
+                              <span className="font-mono text-cyan-300">
+                                {task.start_time ? task.start_time.slice(0, 5) : 'Flexible'}
+                                {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
+                              </span>
+                              <span className="text-[10px] uppercase font-bold text-slate-500">
+                                {task.status}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
+                            +{task.points} pts
                           </span>
                         </div>
                       </div>
                     </div>
-
-                    <div className="shrink-0 text-right">
-                      <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
-                        +{task.points} pts
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
+                  )
+                })}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       <TaskModal

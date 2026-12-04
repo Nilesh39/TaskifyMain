@@ -143,9 +143,9 @@ export function AnalyticsView({
   })
 
   return (
-    <div className="space-y-6 pb-24 animate-in fade-in duration-300">
-      {/* Header */}
-      <div>
+    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+      {/* Mobile Header (< lg) */}
+      <div className="lg:hidden">
         <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
           <BarChart3 className="w-5 h-5 text-amber-400" />
           <span>Productivity & Streak Analytics</span>
@@ -155,8 +155,10 @@ export function AnalyticsView({
         </p>
       </div>
 
-      {/* Level Progression Card (Beginner 0-500, Pro 501-2000, Master 2001+) */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 shadow-xl relative overflow-hidden">
+      {/* Top Bento Row (Mobile: Stacked | Laptop: Level Left 5 Cols + Streaks Right 7 Cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Level Progression Card (Beginner 0-500, Pro 501-2000, Master 2001+) */}
+        <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 shadow-xl relative overflow-hidden flex flex-col justify-between">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
@@ -198,39 +200,40 @@ export function AnalyticsView({
       </div>
 
       {/* Streak Summary Cards */}
-      <div className="grid grid-cols-3 gap-2.5">
-        <div className="p-3.5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center">
-          <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 mb-1">
-            <Flame className="w-3.5 h-3.5 text-amber-400" />
+      <div className="lg:col-span-7 grid grid-cols-3 gap-2.5 lg:gap-4">
+        <div className="p-3.5 lg:p-5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
+          <div className="flex items-center justify-center gap-1 text-[11px] lg:text-xs text-slate-400 mb-1">
+            <Flame className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-amber-400" />
             <span>Current Streak</span>
           </div>
-          <div className="text-2xl font-black text-amber-400 font-mono">
+          <div className="text-2xl lg:text-3xl font-black text-amber-400 font-mono">
             {monthlyData?.current_streak ?? 0}
           </div>
-          <span className="text-[10px] text-slate-500 uppercase font-semibold">Days &ge; 40 pts</span>
+          <span className="text-[10px] text-slate-500 uppercase font-semibold mt-1">Days &ge; 40 pts</span>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center">
-          <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 mb-1">
-            <Trophy className="w-3.5 h-3.5 text-emerald-400" />
+        <div className="p-3.5 lg:p-5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
+          <div className="flex items-center justify-center gap-1 text-[11px] lg:text-xs text-slate-400 mb-1">
+            <Trophy className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-emerald-400" />
             <span>Longest Streak</span>
           </div>
-          <div className="text-2xl font-black text-emerald-400 font-mono">
+          <div className="text-2xl lg:text-3xl font-black text-emerald-400 font-mono">
             {monthlyData?.longest_streak ?? 0}
           </div>
-          <span className="text-[10px] text-slate-500 uppercase font-semibold">Best Run</span>
+          <span className="text-[10px] text-slate-500 uppercase font-semibold mt-1">Best Run</span>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center">
-          <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 mb-1">
-            <Target className="w-3.5 h-3.5 text-cyan-400" />
+        <div className="p-3.5 lg:p-5 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
+          <div className="flex items-center justify-center gap-1 text-[11px] lg:text-xs text-slate-400 mb-1">
+            <Target className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-cyan-400" />
             <span>Monthly Rate</span>
           </div>
-          <div className="text-2xl font-black text-cyan-400 font-mono">
+          <div className="text-2xl lg:text-3xl font-black text-cyan-400 font-mono">
             {monthlyData?.success_rate ?? 0}%
           </div>
-          <span className="text-[10px] text-slate-500 uppercase font-semibold">Quota Hit</span>
+          <span className="text-[10px] text-slate-500 uppercase font-semibold mt-1">Quota Hit</span>
         </div>
+      </div>
       </div>
 
       {/* Monthly Interactive Bar Chart (Recharts with 40-pt Reference Line) */}
@@ -272,7 +275,7 @@ export function AnalyticsView({
         </div>
 
         {/* Recharts Bar Container */}
-        <div className="h-64 w-full pt-2">
+        <div className="h-64 lg:h-80 w-full pt-2">
           {loading ? (
             <div className="h-full flex items-center justify-center text-slate-500 text-xs">
               <span className="w-5 h-5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin mr-2" />

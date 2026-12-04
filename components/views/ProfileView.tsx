@@ -123,9 +123,9 @@ export function ProfileView({
   }
 
   return (
-    <div className="space-y-6 pb-24 animate-in fade-in duration-300">
-      {/* Header */}
-      <div>
+    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+      {/* Mobile Header (< lg) */}
+      <div className="lg:hidden">
         <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
           <User className="w-5 h-5 text-purple-400" />
           <span>Player Profile & Passbook</span>
@@ -135,7 +135,11 @@ export function ProfileView({
         </p>
       </div>
 
-      {/* Profile Overview Card */}
+      {/* Desktop 12-Column Dossier / Mobile Stack */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column on Laptop (5 cols): Profile, Rank, Integrity, Sign Out */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Profile Overview Card */}
       <div className="rounded-2xl bg-gradient-to-br from-[#121624] to-[#1a1f33] border border-[#1e263d] p-5 shadow-xl">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white text-xl font-black shadow-lg shadow-indigo-600/30">
@@ -232,7 +236,23 @@ export function ProfileView({
         </div>
       </div>
 
-      {/* 2. Wallet Passbook (Bank-Style Immutable Audit History) */}
+          {/* 4. Anti-Cheat Security Architecture Verification (Visible here on Desktop, bottom on Mobile) */}
+          <div className="hidden lg:block rounded-2xl bg-[#0f1320] border border-[#1e263d] p-4 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                Anti-Cheat Integrity Enforced
+              </h4>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Taskify uses strict PostgreSQL Row Level Security (RLS) policies. Direct client-side mutations on <code className="text-indigo-300 bg-indigo-950/40 px-1 py-0.5 rounded">wallet_ledger</code>, <code className="text-indigo-300 bg-indigo-950/40 px-1 py-0.5 rounded">profiles</code>, and <code className="text-indigo-300 bg-indigo-950/40 px-1 py-0.5 rounded">inventory</code> are blocked at the database engine level. All actions execute atomically through server routes using the Supabase Service Role key.
+            </p>
+          </div>
+        </div>
+
+        {/* Right Column on Laptop (7 cols): Passbook & Offline Backup */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* 2. Wallet Passbook (Bank-Style Immutable Audit History) */}
       <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -262,7 +282,7 @@ export function ProfileView({
           </p>
         ) : (
           <div className="divide-y divide-[#1e263d] border-t border-[#1e263d]">
-            {ledger.slice(0, 4).map((entry) => {
+            {ledger.slice(0, 6).map((entry) => {
               const isCredit = entry.amount > 0
 
               return (
@@ -350,8 +370,8 @@ export function ProfileView({
         </button>
       </div>
 
-      {/* 4. Anti-Cheat Security Architecture Verification */}
-      <div className="rounded-2xl bg-[#0f1320] border border-[#1e263d] p-4 space-y-2.5">
+      {/* 4. Anti-Cheat Security Architecture Verification (Mobile only — Desktop renders in left column) */}
+      <div className="lg:hidden rounded-2xl bg-[#0f1320] border border-[#1e263d] p-4 space-y-2.5">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
           <h4 className="text-xs font-bold text-white uppercase tracking-wider">
@@ -363,8 +383,8 @@ export function ProfileView({
         </p>
       </div>
 
-      {/* Sign Out Button */}
-      <div className="pt-2">
+      {/* Sign Out Button (Mobile only — Desktop sidebar has Sign Out) */}
+      <div className="lg:hidden pt-2">
         <button
           onClick={handleSignOut}
           disabled={signingOut}
@@ -373,6 +393,8 @@ export function ProfileView({
           <LogOut className="w-4 h-4" />
           <span>{signingOut ? 'Signing out...' : 'Sign Out of Taskify'}</span>
         </button>
+      </div>
+        </div>
       </div>
 
       {/* Full Passbook Modal */}

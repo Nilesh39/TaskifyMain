@@ -53,7 +53,7 @@ export function BottomNav({ activeTab, onTabChange, inventoryCount = 0 }: Bottom
   ]
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#0c0f18]/95 backdrop-blur-lg border-t border-[#1e263d] px-2 py-1.5 md:py-2">
+    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#0c0f18]/95 backdrop-blur-lg border-t border-[#1e263d] px-2 py-1.5 md:py-2">
       <div className="max-w-md mx-auto flex items-center justify-around">
         {navItems.map((item) => {
           const Icon = item.icon

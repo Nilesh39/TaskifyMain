@@ -92,9 +92,9 @@ export function HomeView() {
   const level = profile?.level ?? 'Beginner'
 
   return (
-    <div className="space-y-6 pb-24 animate-in fade-in duration-300">
-      {/* 1. Header Bar: Wallet, Level, Daily Planning Bonus Pill */}
-      <div className="bg-[#111522] border border-[#1e263d] rounded-2xl p-4 shadow-xl">
+    <div className="space-y-6 pb-24 lg:pb-6 animate-in fade-in duration-300">
+      {/* 1. Mobile Header Bar: Wallet, Level, Daily Planning Bonus Pill (< lg) */}
+      <div className="lg:hidden bg-[#111522] border border-[#1e263d] rounded-2xl p-4 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Live Balance & Rank */}
           <div className="flex items-center gap-3">
@@ -144,83 +144,137 @@ export function HomeView() {
         </div>
       </div>
 
-      {/* 2. Daily 40-Point Energy Bar (SUCCESSFUL vs UNSUCCESSFUL) */}
-      <div
-        className={`relative overflow-hidden rounded-2xl border p-5 transition-all duration-500 shadow-2xl ${
-          isTargetMet
-            ? 'bg-gradient-to-br from-[#0c1c17] to-[#121624] border-emerald-500/60 shadow-[0_0_30px_rgba(16,185,129,0.25)]'
-            : 'bg-gradient-to-br from-[#1c1214] to-[#121624] border-amber-500/40'
-        }`}
-      >
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2.5">
-            <div
-              className={`p-2.5 rounded-xl border ${
-                isTargetMet
-                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.5)]'
-                  : 'bg-red-500/10 border-red-500/30 text-amber-400'
-              }`}
-            >
-              <Zap className="w-5 h-5 animate-pulse" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-black tracking-wide uppercase text-white">
-                  Daily 40-Pt Energy Bar
-                </h2>
-                <span
-                  className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border ${
-                    isTargetMet
-                      ? 'bg-emerald-500 text-black border-emerald-400 font-extrabold shadow-[0_0_10px_rgba(16,185,129,0.8)]'
-                      : 'bg-red-950/60 text-red-300 border-red-500/40'
-                  }`}
-                >
-                  {isTargetMet ? 'SUCCESSFUL' : 'UNSUCCESSFUL'}
-                </span>
+      {/* 2. Top Bento Strip (Mobile: Single Card | Laptop: 8/4 Split with Planning Bonus) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Daily 40-Point Energy Bar */}
+        <div
+          className={`lg:col-span-8 relative overflow-hidden rounded-2xl border p-5 transition-all duration-500 shadow-2xl ${
+            isTargetMet
+              ? 'bg-gradient-to-br from-[#0c1c17] to-[#121624] border-emerald-500/60 shadow-[0_0_30px_rgba(16,185,129,0.25)]'
+              : 'bg-gradient-to-br from-[#1c1214] to-[#121624] border-amber-500/40'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`p-2.5 rounded-xl border ${
+                  isTargetMet
+                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.5)]'
+                    : 'bg-red-500/10 border-red-500/30 text-amber-400'
+                }`}
+              >
+                <Zap className="w-5 h-5 animate-pulse" />
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {isTargetMet
-                  ? 'Daily productivity quota satisfied! High performance locked.'
-                  : `${Math.max(0, 40 - pointsEarnedToday)} more points needed to hit target.`}
-              </p>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-black tracking-wide uppercase text-white">
+                    Daily 40-Pt Energy Bar
+                  </h2>
+                  <span
+                    className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border ${
+                      isTargetMet
+                        ? 'bg-emerald-500 text-black border-emerald-400 font-extrabold shadow-[0_0_10px_rgba(16,185,129,0.8)]'
+                        : 'bg-red-950/60 text-red-300 border-red-500/40'
+                    }`}
+                  >
+                    {isTargetMet ? 'SUCCESSFUL' : 'UNSUCCESSFUL'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {isTargetMet
+                    ? 'Daily productivity quota satisfied! High performance locked.'
+                    : `${Math.max(0, 40 - pointsEarnedToday)} more points needed to hit target.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-right">
+              <span
+                className={`text-2xl font-black font-mono ${
+                  isTargetMet ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'text-amber-400'
+                }`}
+              >
+                {pointsEarnedToday}
+              </span>
+              <span className="text-xs font-semibold text-slate-500"> / 40 pts</span>
             </div>
           </div>
 
-          <div className="text-right">
-            <span
-              className={`text-2xl font-black font-mono ${
-                isTargetMet ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'text-amber-400'
+          {/* Energy Progress Meter */}
+          <div className="w-full bg-[#0a0c13] h-3.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
+            <div
+              className={`h-full rounded-full transition-all duration-700 ${
+                isTargetMet
+                  ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-green-300 shadow-[0_0_20px_rgba(16,185,129,0.9)]'
+                  : 'bg-gradient-to-r from-red-600 via-amber-500 to-yellow-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]'
               }`}
-            >
-              {pointsEarnedToday}
-            </span>
-            <span className="text-xs font-semibold text-slate-500"> / 40 pts</span>
+              style={{ width: `${energyPercentage}%` }}
+            />
+          </div>
+
+          <div className="flex items-center justify-between mt-2.5 text-xs text-slate-400">
+            <span>Benchmark: 40 pts/day</span>
+            <span className="font-mono font-bold text-slate-300">{energyPercentage}% Completed</span>
           </div>
         </div>
 
-        {/* Energy Progress Meter */}
-        <div className="w-full bg-[#0a0c13] h-3.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
-          <div
-            className={`h-full rounded-full transition-all duration-700 ${
-              isTargetMet
-                ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-green-300 shadow-[0_0_20px_rgba(16,185,129,0.9)]'
-                : 'bg-gradient-to-r from-red-600 via-amber-500 to-yellow-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]'
-            }`}
-            style={{ width: `${energyPercentage}%` }}
-          />
-        </div>
+        {/* Desktop Daily Bonus & Quest Telemetry Card (lg+) */}
+        <div className="hidden lg:flex lg:col-span-4 flex-col justify-between rounded-2xl bg-[#111522] border border-[#1e263d] p-5 shadow-xl">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-amber-400" />
+              <span className="text-xs font-extrabold uppercase tracking-wider text-white">
+                Planning Bonus
+              </span>
+            </div>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono">
+              +10 PTS
+            </span>
+          </div>
 
-        <div className="flex items-center justify-between mt-2.5 text-xs text-slate-400">
-          <span>Benchmark: 40 pts/day</span>
-          <span className="font-mono font-bold text-slate-300">{energyPercentage}% Completed</span>
+          <div className="my-2">
+            <div className="flex items-baseline justify-between text-xs mb-1.5">
+              <span className="text-slate-400">Quests Scheduled Today</span>
+              <span className="font-mono font-black text-white">{scheduledTodayCount} / 5</span>
+            </div>
+            <div className="w-full bg-[#0a0c13] h-2 rounded-full overflow-hidden border border-[#1e263d]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500"
+                style={{ width: `${Math.min(100, (scheduledTodayCount / 5) * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-slate-400">
+              {bonusClaimedToday
+                ? 'Bonus claimed for today!'
+                : scheduledTodayCount >= 5
+                ? 'Ready to claim +10 pts!'
+                : `Add ${Math.max(0, 5 - scheduledTodayCount)} more quests today`}
+            </span>
+            {!bonusClaimedToday && scheduledTodayCount >= 5 && (
+              <button
+                onClick={handleBonus}
+                disabled={claimingBonus}
+                className="px-3 py-1 rounded-lg bg-amber-500 text-[#090b10] font-black text-xs hover:bg-amber-400 transition shadow-sm"
+              >
+                {claimingBonus ? '...' : 'Claim +10'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* AI Task Suggester */}
-      <AiTaskSuggester />
+      {/* 3. Main Content Grid (Mobile: AI above Tasks | Laptop: Tasks Left 7 Cols + AI Right 5 Cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* AI Task Suggester */}
+        <div className="order-1 lg:order-2 lg:col-span-5 lg:sticky lg:top-24">
+          <AiTaskSuggester />
+        </div>
 
-      {/* 3. Split Task Lists (Strictly Today's Local Date) */}
-      <div className="space-y-6">
+        {/* Split Task Lists (Strictly Today's Local Date) */}
+        <div className="order-2 lg:order-1 lg:col-span-7 space-y-6">
         {/* Section A: ACTIVE TASKS */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -378,6 +432,7 @@ export function HomeView() {
               ))}
             </div>
           )}
+        </div>
         </div>
       </div>
 
