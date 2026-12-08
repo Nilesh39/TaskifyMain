@@ -733,39 +733,41 @@ export function HomeView() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0 pl-11 sm:pl-0">
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-[#1a2238]/70 sm:border-0">
                       <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
                         +{task.points} pts
                       </span>
 
-                      <button
-                        type="button"
-                        onClick={() => startFocusSession(task)}
-                        className="py-1.5 px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition flex items-center gap-1 active:scale-95"
-                        title="Start deep-work focus timer for this quest"
-                      >
-                        <Timer className="w-3.5 h-3.5" />
-                        <span>Focus</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => startFocusSession(task)}
+                          className="py-1.5 px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition flex items-center gap-1 active:scale-95"
+                          title="Start deep-work focus timer for this quest"
+                        >
+                          <Timer className="w-3.5 h-3.5" />
+                          <span>Focus</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleRepeatTomorrow(task)}
-                        disabled={repeatingId === task.id}
-                        className="p-1.5 rounded-xl text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 transition disabled:opacity-50"
-                        title="Repeat quest tomorrow"
-                      >
-                        <Repeat className="w-3.5 h-3.5" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRepeatTomorrow(task)}
+                          disabled={repeatingId === task.id}
+                          className="p-1.5 rounded-xl text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 transition disabled:opacity-50"
+                          title="Repeat quest tomorrow"
+                        >
+                          <Repeat className="w-3.5 h-3.5" />
+                        </button>
 
-                      <button
-                        onClick={() => handleComplete(task.id)}
-                        disabled={isCompleting}
-                        className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1 active:scale-95 shadow-md shadow-emerald-600/20"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Complete</span>
-                      </button>
+                        <button
+                          onClick={() => handleComplete(task.id)}
+                          disabled={isCompleting}
+                          className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1 active:scale-95 shadow-md shadow-emerald-600/20"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Complete</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )

@@ -201,9 +201,9 @@ export function CalendarView() {
                 <button
                   key={dateIso}
                   onClick={() => setSelectedDate(dateIso)}
-                  className={`h-11 lg:h-16 rounded-xl flex flex-col items-center justify-center p-1 transition-all relative ${
+                  className={`min-h-[48px] sm:h-12 lg:h-16 rounded-xl flex flex-col items-center justify-center p-1 transition-all relative ${
                     isSelected
-                      ? 'bg-gradient-to-b from-cyan-500 to-indigo-600 text-white font-extrabold shadow-lg shadow-cyan-500/25 scale-105 z-10'
+                      ? 'bg-gradient-to-b from-cyan-500 to-indigo-600 text-white font-extrabold shadow-lg shadow-cyan-500/25 ring-2 ring-cyan-300/60 sm:scale-105 z-10'
                       : isToday
                       ? 'bg-[#182035] text-cyan-300 border border-cyan-500/40 font-bold'
                       : 'bg-[#151928] hover:bg-[#1a2135] text-slate-300 border border-[#232b45]/60'
@@ -423,10 +423,12 @@ export function CalendarView() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-end gap-1.5 shrink-0 pl-10 sm:pl-0">
+                        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 shrink-0 pt-2 sm:pt-0 border-t border-[#1a2238]/60 sm:border-0">
                           <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
                             +{task.points} pts
                           </span>
+
+                          <div className="flex items-center gap-1">
 
                           {!isCompleted && isTodaySelected && (
                             <button
@@ -474,6 +476,7 @@ export function CalendarView() {
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
+                          </div>
                         </div>
                       </div>
                     </div>

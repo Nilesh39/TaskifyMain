@@ -161,9 +161,9 @@ export function StoreView() {
                 type="button"
                 key={p}
                 onClick={() => handlePresetSelect(p)}
-                className={`py-3 px-2 rounded-xl border flex flex-col items-center justify-center transition-all ${
+                className={`py-2.5 sm:py-3 px-1.5 sm:px-2 rounded-xl border flex flex-col items-center justify-center transition-all ${
                   isSelected
-                    ? 'bg-gradient-to-b from-indigo-600 to-indigo-700 text-white border-indigo-400 shadow-lg shadow-indigo-600/30 scale-105 z-10'
+                    ? 'bg-gradient-to-b from-indigo-600 to-indigo-700 text-white border-indigo-400 shadow-lg shadow-indigo-600/30 ring-1 ring-indigo-300/60 sm:scale-105 z-10'
                     : 'bg-[#151928] hover:bg-[#1c2236] text-slate-300 border-[#232b45]'
                 }`}
               >

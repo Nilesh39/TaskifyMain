@@ -374,33 +374,33 @@ export function RestView() {
         </div>
 
         {/* Recovery Telemetry */}
-        <div className="lg:col-span-5 grid grid-cols-3 gap-3">
-          <div className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
+        <div className="lg:col-span-5 grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="p-2.5 sm:p-4 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
             <Sparkles className="w-4 h-4 text-teal-400 mx-auto mb-1" />
-            <div className="text-2xl font-black font-mono text-teal-300">
+            <div className="text-xl sm:text-2xl font-black font-mono text-teal-300">
               {restState.rest_sessions_count}
             </div>
-            <span className="text-[10px] uppercase font-bold text-slate-400 mt-1">
+            <span className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 mt-1">
               Breaks Taken
             </span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
+          <div className="p-2.5 sm:p-4 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
             <Clock className="w-4 h-4 text-cyan-400 mx-auto mb-1" />
-            <div className="text-2xl font-black font-mono text-cyan-300">
+            <div className="text-xl sm:text-2xl font-black font-mono text-cyan-300">
               {restState.rest_minutes_total}m
             </div>
-            <span className="text-[10px] uppercase font-bold text-slate-400 mt-1">
+            <span className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 mt-1">
               Rest Logged
             </span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
+          <div className="p-2.5 sm:p-4 rounded-2xl bg-[#111522] border border-[#1e263d] text-center flex flex-col justify-center">
             <Shield className="w-4 h-4 text-indigo-400 mx-auto mb-1" />
-            <div className="text-2xl font-black font-mono text-indigo-300">
+            <div className="text-xl sm:text-2xl font-black font-mono text-indigo-300">
               {restState.rest_days.length}
             </div>
-            <span className="text-[10px] uppercase font-bold text-slate-400 mt-1">
+            <span className="text-[9px] sm:text-[10px] uppercase font-bold text-slate-400 mt-1">
               Rest Days
             </span>
           </div>

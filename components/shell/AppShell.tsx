@@ -92,17 +92,22 @@ function InnerAppShell() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('home')
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false)
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  )
+  const [isOnline, setIsOnline] = useState<boolean>(true)
 
   useEffect(() => {
     if (typeof window === 'undefined') return
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active && typeof navigator.onLine === 'boolean') {
+        setIsOnline(navigator.onLine)
+      }
+    })
     const goOnline = () => setIsOnline(true)
     const goOffline = () => setIsOnline(false)
     window.addEventListener('online', goOnline)
     window.addEventListener('offline', goOffline)
     return () => {
+      active = false
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
     }
@@ -201,20 +206,20 @@ function InnerAppShell() {
         {/* UNIFIED STICKY TOP STACK (Zero overlap between Header and ActiveTimerWidget) */}
         <div className="sticky top-0 z-40">
           {/* MOBILE TOP BAR (< lg) */}
-          <header className="lg:hidden bg-[#0c0f18]/95 backdrop-blur-md border-b border-[#1e263d] px-4 py-3 shadow-md">
+          <header className="lg:hidden bg-[#0c0f18]/95 backdrop-blur-md border-b border-[#1e263d] px-3 py-2.5 shadow-md">
             <div className="max-w-md mx-auto flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-2 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 shrink-0">
-                  <Gamepad2 className="w-5 h-5" />
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="p-1.5 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 shrink-0">
+                  <Gamepad2 className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-base font-black tracking-tight text-white">TASKIFY</span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-sm font-black tracking-tight text-white truncate">TASKIFY</span>
+                    <span className="hidden sm:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono shrink-0">
                       {level}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[10px] font-medium truncate">
+                  <div className="flex items-center gap-1 text-[10px] font-medium truncate">
                     <span
                       className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${
                         liveStatus === 'offline'
@@ -225,17 +230,17 @@ function InnerAppShell() {
                       }`}
                     />
                     <span className={liveStatus === 'offline' ? 'text-red-300' : 'text-emerald-400 truncate'}>
-                      {liveStatus === 'offline' ? 'Offline' : liveStatus === 'syncing' ? 'Syncing...' : 'Live Sync'}
+                      {liveStatus === 'offline' ? 'Offline' : liveStatus === 'syncing' ? 'Syncing...' : 'Live'}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => setActiveTab('rest')}
-                  className={`p-2 rounded-xl border transition active:scale-95 ${
+                  className={`p-1.5 rounded-xl border transition active:scale-95 ${
                     activeTab === 'rest' || restRemainingSeconds > 0
                       ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
                       : 'bg-[#121624] border-[#1e263d] text-slate-300 hover:text-teal-300'
@@ -249,7 +254,7 @@ function InnerAppShell() {
                 <button
                   type="button"
                   onClick={() => void toggleNotifications()}
-                  className={`p-2 rounded-xl border transition active:scale-95 ${
+                  className={`p-1.5 rounded-xl border transition active:scale-95 ${
                     notificationsEnabled
                       ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
                       : notificationPermission === 'denied'
@@ -274,17 +279,17 @@ function InnerAppShell() {
 
                 <button
                   onClick={() => setActiveTab('store')}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition active:scale-95 group"
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition active:scale-95 group"
                   title="View Reward Store & Balance"
                 >
-                  <Coins className="w-4 h-4 text-amber-400 group-hover:rotate-12 transition-transform" />
-                  <span className="text-sm font-extrabold text-amber-300">{walletBalance}</span>
-                  <span className="text-[10px] uppercase font-bold text-slate-500">pts</span>
+                  <Coins className="w-3.5 h-3.5 text-amber-400 group-hover:rotate-12 transition-transform shrink-0" />
+                  <span className="text-xs font-extrabold text-amber-300">{walletBalance}</span>
+                  <span className="hidden sm:inline text-[10px] uppercase font-bold text-slate-500">pts</span>
                 </button>
 
                 <button
                   onClick={() => setIsQuickCreateOpen(true)}
-                  className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95 shadow-md shadow-indigo-600/25"
+                  className="p-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95 shadow-md shadow-indigo-600/25"
                   title="Add Quest"
                 >
                   <Plus className="w-4 h-4" />

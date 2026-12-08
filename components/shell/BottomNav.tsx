@@ -108,7 +108,7 @@ export function BottomNav({
         <div className="max-w-md mx-auto relative pointer-events-auto">
           {/* Upward Popover Menu for "More" */}
           {isMoreOpen && (
-            <div className="absolute bottom-[calc(100%+12px)] right-0 w-64 rounded-2xl bg-[#111626]/95 backdrop-blur-xl border border-[#263152] shadow-[0_16px_40px_rgba(0,0,0,0.7)] p-2 space-y-1 animate-in slide-in-from-bottom-3 fade-in duration-150">
+            <div className="absolute bottom-[calc(100%+12px)] right-0 w-64 max-h-[calc(100dvh-150px)] overflow-y-auto rounded-2xl bg-[#111626]/95 backdrop-blur-xl border border-[#263152] shadow-[0_16px_40px_rgba(0,0,0,0.7)] p-2 space-y-1 animate-in slide-in-from-bottom-3 fade-in duration-150">
               <div className="px-3 py-1.5 flex items-center justify-between border-b border-[#1e263d] mb-1">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                   More Options

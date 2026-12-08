@@ -286,7 +286,7 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full sm:max-w-lg bg-[#0f1320] border border-[#232c47] rounded-t-3xl sm:rounded-2xl shadow-[0_0_50px_rgba(79,70,229,0.2)] relative overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="w-full sm:max-w-lg bg-[#0f1320] border border-[#232c47] rounded-t-3xl sm:rounded-2xl shadow-[0_0_50px_rgba(79,70,229,0.2)] relative overflow-hidden max-h-[88dvh] pb-[env(safe-area-inset-bottom)] flex flex-col">
         {/* Top Neon Accent Bar */}
         <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 shrink-0" />
 
@@ -441,7 +441,7 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
                     onClick={() => setPoints(preset.value)}
                     className={`py-2 px-1.5 rounded-xl border flex flex-col items-center justify-center transition-all ${
                       isSelected
-                        ? 'bg-indigo-600/25 border-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.25)] scale-[1.03]'
+                        ? 'bg-indigo-600/25 border-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.25)] sm:scale-[1.03]'
                         : 'bg-[#121624] hover:bg-[#181e33] border-[#1e263d]'
                     }`}
                   >
@@ -545,7 +545,7 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-indigo-400" />
                   <span>Start Time <span className="text-rose-400">*</span></span>
@@ -555,11 +555,11 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
                   required
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full bg-[#121624] border border-[#232b45] focus:border-indigo-500 text-sm text-white rounded-xl px-3 py-2 outline-none font-mono"
+                  className="w-full min-w-0 bg-[#121624] border border-[#232b45] focus:border-indigo-500 text-sm text-white rounded-xl px-2.5 sm:px-3 py-2 outline-none font-mono"
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-cyan-400" />
                   <span>End Time <span className="text-rose-400">*</span></span>
@@ -569,7 +569,7 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
                   required
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full bg-[#121624] border border-[#232b45] focus:border-cyan-500 text-sm text-white rounded-xl px-3 py-2 outline-none font-mono"
+                  className="w-full min-w-0 bg-[#121624] border border-[#232b45] focus:border-cyan-500 text-sm text-white rounded-xl px-2.5 sm:px-3 py-2 outline-none font-mono"
                 />
               </div>
             </div>
