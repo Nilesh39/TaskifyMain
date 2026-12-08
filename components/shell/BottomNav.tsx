@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Home,
   Calendar,
@@ -43,6 +43,19 @@ export function BottomNav({
   onInstallApp,
 }: BottomNavProps) {
   const [isMoreOpen, setIsMoreOpen] = useState(false)
+  const [isAndroid, setIsAndroid] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active && typeof window !== 'undefined') {
+        setIsAndroid(/\bandroid\b/i.test(window.navigator.userAgent))
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const primaryItems = [
     {
@@ -162,8 +175,14 @@ export function BottomNav({
                   <div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold">Locking Apps</span>
-                      <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 uppercase">
-                        Soon
+                      <span
+                        className={`text-[9px] font-black px-1.5 py-0.2 rounded border uppercase ${
+                          isAndroid
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                            : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+                        }`}
+                      >
+                        {isAndroid ? 'Android' : 'Soon'}
                       </span>
                     </div>
                     <div className="text-[10px] text-slate-400">Focus app blocker</div>

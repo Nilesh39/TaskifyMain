@@ -8,6 +8,13 @@ import {
   timeToMinutes,
 } from '../lib/ai-scheduling.ts'
 import { getBoxBreathingPhase } from '../lib/rest-timer.ts'
+import {
+  ANDROID_PACKAGE_REGEX,
+  createGuardToken,
+  parseGuardBearerToken,
+  verifyGuardTokenHash,
+} from '../lib/guard.ts'
+import { evaluateGuardLockState } from '../lib/guard-shared.ts'
 
 test('timeToMinutes and minutesToTime round-trip and clamp safely', () => {
   assert.equal(timeToMinutes('09:30'), 570)
@@ -59,4 +66,51 @@ test('getBoxBreathingPhase cycles cleanly through 16-second 4-4-4-4 phases', () 
   assert.equal(getBoxBreathingPhase(9).phase, 'Exhale')
   assert.equal(getBoxBreathingPhase(13).phase, 'Rest')
   assert.equal(getBoxBreathingPhase(16).phase, 'Inhale')
+})
+
+test('guard token creation, parsing, and timing-safe verification work cleanly', () => {
+  const userId = '123e4567-e89b-12d3-a456-426614174000'
+  const { rawToken, hash } = createGuardToken(userId)
+
+  const parsed = parseGuardBearerToken(`Bearer ${rawToken}`)
+  assert.ok(parsed)
+  assert.equal(parsed.userId, userId)
+  assert.equal(verifyGuardTokenHash(rawToken, hash), true)
+  assert.equal(verifyGuardTokenHash(`${rawToken.slice(0, -1)}0`, hash), false)
+  assert.equal(parseGuardBearerToken('Bearer invalid_token'), null)
+})
+
+test('evaluateGuardLockState enforces pass_only and quota_or_pass rules', () => {
+  assert.equal(
+    evaluateGuardLockState({
+      enabled: true,
+      ruleMode: 'pass_only',
+      blockedPackagesCount: 2,
+      hasActivePass: false,
+      dailyPoints: 50,
+    }).locked,
+    true
+  )
+  assert.equal(
+    evaluateGuardLockState({
+      enabled: true,
+      ruleMode: 'quota_or_pass',
+      blockedPackagesCount: 2,
+      hasActivePass: false,
+      dailyPoints: 40,
+    }).locked,
+    false
+  )
+  assert.equal(
+    evaluateGuardLockState({
+      enabled: true,
+      ruleMode: 'pass_only',
+      blockedPackagesCount: 2,
+      hasActivePass: true,
+      dailyPoints: 0,
+    }).locked,
+    false
+  )
+  assert.equal(ANDROID_PACKAGE_REGEX.test('com.google.android.youtube'), true)
+  assert.equal(ANDROID_PACKAGE_REGEX.test('not a package'), false)
 })
