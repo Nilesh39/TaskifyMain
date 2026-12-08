@@ -3,15 +3,14 @@
 import React, { useState, Suspense } from 'react'
 import Link from 'next/link'
 import { createClient, formatAuthError } from '@/lib/supabase/client'
-import { 
-  ShieldCheck, 
-  Lock, 
-  Mail, 
-  ArrowRight, 
-  AlertCircle, 
-  CheckCircle2, 
-  Gamepad2,
-  Trophy
+import {
+  ShieldCheck,
+  Lock,
+  Mail,
+  ArrowRight,
+  AlertCircle,
+  CheckCircle2,
+  Trophy,
 } from 'lucide-react'
 
 function SignupForm() {

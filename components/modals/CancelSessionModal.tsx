@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react'
 import { useTaskify } from '@/lib/taskify-context'
-import { AlertTriangle, X, ShieldCheck, Coins } from 'lucide-react'
+import { AlertTriangle, X, Coins } from 'lucide-react'
 
 interface CancelSessionModalProps {
   isOpen: boolean

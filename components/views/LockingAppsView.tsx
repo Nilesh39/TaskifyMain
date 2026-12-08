@@ -31,12 +31,19 @@ export function LockingAppsView() {
   const [notified, setNotified] = useState(false)
 
   useEffect(() => {
-    try {
-      if (localStorage.getItem(STORAGE_KEY) === 'true') {
-        setNotified(true)
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      try {
+        if (localStorage.getItem(STORAGE_KEY) === 'true') {
+          setNotified(true)
+        }
+      } catch {
+        // Ignore storage errors
       }
-    } catch {
-      // Ignore storage errors
+    })
+    return () => {
+      active = false
     }
   }, [])
 

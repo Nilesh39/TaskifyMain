@@ -3,7 +3,13 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Database } from '@/types/database.types'
 import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
-import { estimateFairPoints } from '@/lib/ai-scheduling'
+import {
+  estimateFairPoints,
+  findNextAvailableSlot,
+  getRoundedNowMinutes,
+  TimeInterval,
+  timeToMinutes,
+} from '@/lib/ai-scheduling'
 import {
   X,
   Sparkles,
@@ -71,7 +77,7 @@ function getTomorrowDateString(): string {
 }
 
 export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModalProps) {
-  const { createTask, updateTask } = useTaskify()
+  const { tasks, localToday, createTask, updateTask } = useTaskify()
 
   const [title, setTitle] = useState('')
   const [points, setPoints] = useState<number>(15)
@@ -90,24 +96,32 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
   useEffect(() => {
     if (!isOpen) return
 
-    if (taskToEdit) {
-      setTitle(taskToEdit.title)
-      setPoints(taskToEdit.points)
-      setScheduledDate(taskToEdit.scheduled_date)
-      const defaults = getSmartDefaultTimes()
-      setStartTime(taskToEdit.start_time ? taskToEdit.start_time.slice(0, 5) : defaults.start)
-      setEndTime(taskToEdit.end_time ? taskToEdit.end_time.slice(0, 5) : defaults.end)
-    } else {
-      const defaults = getSmartDefaultTimes()
-      setTitle('')
-      setPoints(15)
-      setScheduledDate(defaultDate || getLocalTodayDateString())
-      setStartTime(defaults.start)
-      setEndTime(defaults.end)
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      if (taskToEdit) {
+        setTitle(taskToEdit.title)
+        setPoints(taskToEdit.points)
+        setScheduledDate(taskToEdit.scheduled_date)
+        const defaults = getSmartDefaultTimes()
+        setStartTime(taskToEdit.start_time ? taskToEdit.start_time.slice(0, 5) : defaults.start)
+        setEndTime(taskToEdit.end_time ? taskToEdit.end_time.slice(0, 5) : defaults.end)
+      } else {
+        const defaults = getSmartDefaultTimes()
+        setTitle('')
+        setPoints(15)
+        setScheduledDate(defaultDate || getLocalTodayDateString())
+        setStartTime(defaults.start)
+        setEndTime(defaults.end)
+      }
+      setMagicInput('')
+      setMagicNote(null)
+      setError(null)
+    })
+
+    return () => {
+      active = false
     }
-    setMagicInput('')
-    setMagicNote(null)
-    setError(null)
   }, [taskToEdit, isOpen, defaultDate])
 
   const durationMinutes = useMemo(() => {
@@ -122,6 +136,39 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
     () => estimateFairPoints(durationMinutes, title),
     [durationMinutes, title]
   )
+
+  const bookedForDate = useMemo<TimeInterval[]>(() => {
+    return tasks
+      .filter((t) => t.scheduled_date === scheduledDate && t.id !== taskToEdit?.id)
+      .map((t) => {
+        const s = timeToMinutes(t.start_time)
+        const e = timeToMinutes(t.end_time)
+        return s !== null && e !== null && e > s ? { start: s, end: e } : null
+      })
+      .filter((x): x is TimeInterval => x !== null)
+  }, [tasks, scheduledDate, taskToEdit?.id])
+
+  const conflictingTask = useMemo(() => {
+    const curStart = timeToMinutes(startTime)
+    const curEnd = timeToMinutes(endTime)
+    if (curStart === null || curEnd === null || curEnd <= curStart) return null
+    return (
+      tasks.find((t) => {
+        if (t.scheduled_date !== scheduledDate || t.id === taskToEdit?.id) return false
+        const s = timeToMinutes(t.start_time)
+        const e = timeToMinutes(t.end_time)
+        return s !== null && e !== null && curStart < e && curEnd > s
+      }) || null
+    )
+  }, [tasks, scheduledDate, startTime, endTime, taskToEdit?.id])
+
+  const handleUseNextFreeSlot = () => {
+    const mins = durationMinutes && durationMinutes > 0 ? durationMinutes : 30
+    const minStart = scheduledDate === localToday ? getRoundedNowMinutes() : 9 * 60
+    const slot = findNextAvailableSlot(bookedForDate, minStart, mins)
+    setStartTime(slot.start)
+    setEndTime(slot.end)
+  }
 
   const handleMagicParse = async () => {
     if (!magicInput.trim() || magicLoading) return
@@ -547,6 +594,22 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
                 ))}
               </div>
             </div>
+
+            {conflictingTask && (
+              <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/35 text-amber-200 text-[11px] flex items-center justify-between gap-2">
+                <span className="truncate">
+                  Overlaps &ldquo;{conflictingTask.title}&rdquo; (
+                  {conflictingTask.start_time?.slice(0, 5)}–{conflictingTask.end_time?.slice(0, 5)})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleUseNextFreeSlot}
+                  className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 font-bold shrink-0 transition"
+                >
+                  Next Free Slot
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Actions */}

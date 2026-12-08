@@ -1,24 +1,17 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Database } from '@/types/database.types'
-import { useTaskify } from '@/lib/taskify-context'
+import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
 import { AiCoachCard } from '@/components/ai/AiCoachCard'
-import { 
-  BarChart3, 
-  TrendingUp, 
-  Award, 
-  Flame, 
-  Target, 
-  ShieldCheck, 
-  Calendar,
-  Zap,
+import {
+  BarChart3,
+  Award,
+  Flame,
+  Target,
   ChevronLeft,
   ChevronRight,
   Trophy,
-  CheckCircle2,
-  XCircle,
-  Clock
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -43,6 +36,7 @@ interface MonthlyAnalyticsData {
     day: number
     points_earned: number
     target_met: boolean
+    is_rest_day?: boolean
   }>
   current_streak: number
   longest_streak: number
@@ -61,9 +55,6 @@ interface AnalyticsViewProps {
 
 export function AnalyticsView({
   profile,
-  dailyStats,
-  tasks,
-  inventory,
 }: AnalyticsViewProps) {
   const { dataVersion } = useTaskify()
   const now = new Date()
@@ -72,15 +63,20 @@ export function AnalyticsView({
   const [selectedMonth, setSelectedMonth] = useState<string>(initialMonth)
   const [monthlyData, setMonthlyData] = useState<MonthlyAnalyticsData | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
+  const hasLoadedRef = useRef(false)
 
-  // Fetch monthly analytics from /api/analytics/monthly?month=YYYY-MM (auto-updates live via dataVersion)
-  const fetchMonthlyAnalytics = useCallback(async (m: string, quiet = false) => {
-    if (!quiet) setLoading(true)
+  // Fetch monthly analytics from /api/analytics/monthly?month=YYYY-MM&local_date=YYYY-MM-DD
+  const fetchMonthlyAnalytics = useCallback(async (m: string) => {
     try {
-      const res = await fetch(`/api/analytics/monthly?month=${m}`, { cache: 'no-store' })
+      const localDate = getLocalTodayDateString()
+      const res = await fetch(
+        `/api/analytics/monthly?month=${m}&local_date=${localDate}`,
+        { cache: 'no-store' }
+      )
       if (res.ok) {
         const json = await res.json()
         setMonthlyData(json)
+        hasLoadedRef.current = true
       }
     } catch (e) {
       console.warn('Error fetching monthly analytics:', e)
@@ -90,12 +86,21 @@ export function AnalyticsView({
   }, [])
 
   useEffect(() => {
-    fetchMonthlyAnalytics(selectedMonth, dataVersion > 0 && monthlyData !== null)
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) {
+        void fetchMonthlyAnalytics(selectedMonth)
+      }
+    })
+    return () => {
+      active = false
+    }
   }, [selectedMonth, dataVersion, fetchMonthlyAnalytics])
 
   const handlePrevMonth = () => {
     const [y, m] = selectedMonth.split('-').map(Number)
     const prevDate = new Date(y, m - 2, 1)
+    if (!hasLoadedRef.current) setLoading(true)
     setSelectedMonth(
       `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`
     )
@@ -104,6 +109,7 @@ export function AnalyticsView({
   const handleNextMonth = () => {
     const [y, m] = selectedMonth.split('-').map(Number)
     const nextDate = new Date(y, m, 1)
+    if (!hasLoadedRef.current) setLoading(true)
     setSelectedMonth(
       `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`
     )
@@ -266,10 +272,14 @@ export function AnalyticsView({
         </div>
 
         {/* Legend */}
-        <div className="flex items-center justify-center gap-4 text-[11px]">
+        <div className="flex flex-wrap items-center justify-center gap-4 text-[11px]">
           <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
             <span className="w-2.5 h-2.5 rounded bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
             <span>&ge; 40 pts (Successful)</span>
+          </div>
+          <div className="flex items-center gap-1.5 text-teal-400 font-semibold">
+            <span className="w-2.5 h-2.5 rounded bg-teal-400" />
+            <span>Rest Day (Streak Protected)</span>
           </div>
           <div className="flex items-center gap-1.5 text-red-400 font-semibold">
             <span className="w-2.5 h-2.5 rounded bg-red-500/80" />
@@ -318,7 +328,12 @@ export function AnalyticsView({
                             Earned: {data.points_earned} pts
                           </p>
                           <p className="text-[10px] text-slate-400">
-                            Status: {data.target_met ? 'SUCCESSFUL (>= 40)' : 'UNSUCCESSFUL (< 40)'}
+                            Status:{' '}
+                            {data.target_met
+                              ? 'SUCCESSFUL (>= 40)'
+                              : data.is_rest_day
+                              ? 'REST DAY (STREAK PROTECTED)'
+                              : 'UNSUCCESSFUL (< 40)'}
                           </p>
                         </div>
                       )
@@ -342,8 +357,14 @@ export function AnalyticsView({
                   {monthlyData.daily.map((entry, index) => (
                     <Cell
                       key={`cell-${index}`}
-                      fill={entry.target_met ? '#10b981' : '#ef4444'}
-                      opacity={entry.points_earned > 0 ? 0.9 : 0.25}
+                      fill={
+                        entry.target_met
+                          ? '#10b981'
+                          : entry.is_rest_day
+                          ? '#2dd4bf'
+                          : '#ef4444'
+                      }
+                      opacity={entry.points_earned > 0 || entry.is_rest_day ? 0.9 : 0.25}
                     />
                   ))}
                 </Bar>

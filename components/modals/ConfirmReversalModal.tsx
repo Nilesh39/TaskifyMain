@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react'
 import { Database } from '@/types/database.types'
-import { AlertTriangle, X, ShieldAlert, Coins } from 'lucide-react'
+import { X, ShieldAlert, Coins } from 'lucide-react'
 
 type Task = Database['public']['Tables']['tasks']['Row']
 

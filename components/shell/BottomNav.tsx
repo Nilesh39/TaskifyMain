@@ -13,9 +13,17 @@ import {
   X,
   ChevronRight,
   Download,
+  Coffee,
 } from 'lucide-react'
 
-export type NavTab = 'home' | 'calendar' | 'store' | 'analytics' | 'locking-apps' | 'profile'
+export type NavTab =
+  | 'home'
+  | 'calendar'
+  | 'store'
+  | 'rest'
+  | 'analytics'
+  | 'locking-apps'
+  | 'profile'
 
 interface BottomNavProps {
   activeTab: NavTab
@@ -56,7 +64,10 @@ export function BottomNav({
   ]
 
   const isMoreTabActive =
-    activeTab === 'analytics' || activeTab === 'locking-apps' || activeTab === 'profile'
+    activeTab === 'rest' ||
+    activeTab === 'analytics' ||
+    activeTab === 'locking-apps' ||
+    activeTab === 'profile'
 
   const handleSelectPrimary = (tab: NavTab) => {
     setIsMoreOpen(false)
@@ -98,6 +109,25 @@ export function BottomNav({
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => handleSelectMoreItem('rest')}
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition ${
+                  activeTab === 'rest'
+                    ? 'bg-teal-500/15 text-teal-300 border border-teal-500/30'
+                    : 'text-slate-300 hover:bg-[#192036]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Coffee className="w-4 h-4 text-teal-400 shrink-0" />
+                  <div>
+                    <div className="text-xs font-bold">Rest &amp; Recovery</div>
+                    <div className="text-[10px] text-slate-400">Break timer &amp; Streak Shield</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              </button>
 
               <button
                 type="button"
@@ -250,7 +280,9 @@ export function BottomNav({
                 )}
               </div>
               <span className="text-[10px] font-bold mt-0.5 leading-none tracking-tight">
-                {activeTab === 'analytics'
+                {activeTab === 'rest'
+                  ? 'Rest'
+                  : activeTab === 'analytics'
                   ? 'Stats'
                   : activeTab === 'locking-apps'
                   ? 'Locking'

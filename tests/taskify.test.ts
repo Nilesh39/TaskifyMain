@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  addDaysToDateString,
+  estimateFairPoints,
+  findNextAvailableSlot,
+  minutesToTime,
+  timeToMinutes,
+} from '../lib/ai-scheduling.ts'
+import { getBoxBreathingPhase } from '../lib/rest-timer.ts'
+
+test('timeToMinutes and minutesToTime round-trip and clamp safely', () => {
+  assert.equal(timeToMinutes('09:30'), 570)
+  assert.equal(timeToMinutes('23:59:00'), 1439)
+  assert.equal(timeToMinutes('bad'), null)
+  assert.equal(minutesToTime(570), '09:30')
+  assert.equal(minutesToTime(2000), '23:59')
+  assert.equal(minutesToTime(-10), '00:00')
+})
+
+test('addDaysToDateString advances across month and year boundaries', () => {
+  assert.equal(addDaysToDateString('2026-12-31', 1), '2027-01-01')
+  assert.equal(addDaysToDateString('2026-03-01', -1), '2026-02-28')
+})
+
+test('findNextAvailableSlot skips booked blocks without overlap', () => {
+  const booked = [
+    { start: 9 * 60, end: 10 * 60 },
+    { start: 10 * 60 + 15, end: 11 * 60 },
+  ]
+  // 09:00-10:00 booked, 15m gap not enough for 30m -> jumps to 11:00-11:30
+  const slot = findNextAvailableSlot(booked, 9 * 60, 30)
+  assert.equal(slot.start, '11:00')
+  assert.equal(slot.end, '11:30')
+})
+
+test('findNextAvailableSlot fits into a wide enough gap between blocks', () => {
+  const booked = [
+    { start: 9 * 60, end: 9 * 60 + 30 },
+    { start: 10 * 60 + 30, end: 11 * 60 },
+  ]
+  const slot = findNextAvailableSlot(booked, 9 * 60, 45)
+  assert.equal(slot.start, '09:30')
+  assert.equal(slot.end, '10:15')
+})
+
+test('estimateFairPoints scales with duration and effort keywords', () => {
+  const quick = estimateFairPoints(15, 'Stretch and organize notes')
+  const deep = estimateFairPoints(60, 'System Design Architecture Deep Work')
+  assert.ok(quick.recommended >= 5 && quick.recommended <= 15)
+  assert.ok(deep.recommended >= 20 && deep.recommended <= 40)
+  assert.ok(deep.recommended > quick.recommended)
+})
+
+test('getBoxBreathingPhase cycles cleanly through 16-second 4-4-4-4 phases', () => {
+  assert.equal(getBoxBreathingPhase(0).phase, 'Inhale')
+  assert.equal(getBoxBreathingPhase(0).secondsLeftInPhase, 4)
+  assert.equal(getBoxBreathingPhase(5).phase, 'Hold')
+  assert.equal(getBoxBreathingPhase(9).phase, 'Exhale')
+  assert.equal(getBoxBreathingPhase(13).phase, 'Rest')
+  assert.equal(getBoxBreathingPhase(16).phase, 'Inhale')
+})

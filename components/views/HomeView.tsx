@@ -5,18 +5,13 @@ import { Database } from '@/types/database.types'
 import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
 import { playChime, triggerHaptic } from '@/lib/sound'
 import { sendLiveNotification } from '@/lib/notifications'
-import { 
-  Trophy, 
-  Flame, 
-  CheckCircle2, 
-  Circle, 
-  Plus, 
-  Clock, 
-  Sparkles, 
-  ShieldCheck, 
-  Gift, 
-  Calendar,
-  AlertCircle,
+import {
+  Trophy,
+  CheckCircle2,
+  Circle,
+  Plus,
+  Clock,
+  Sparkles,
   Trash2,
   Edit2,
   Coins,
@@ -29,6 +24,8 @@ import {
   Square,
   Repeat,
   ListPlus,
+  BookmarkCheck,
+  Coffee,
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
 import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
@@ -58,10 +55,12 @@ export function HomeView() {
     tasks,
     todayStats,
     localToday,
+    isSessionRunning,
     createTask,
     completeTask,
     deleteTask,
     claimDailyBonus,
+    startRestBreak,
     addToast,
   } = useTaskify()
 
@@ -73,27 +72,85 @@ export function HomeView() {
   const [repeatingId, setRepeatingId] = useState<string | null>(null)
   const [addingRoutine, setAddingRoutine] = useState(false)
 
-  // Deep-Work Quest Focus Timer State
+  // Deep-Work Quest Focus Timer State (persisted in localStorage across refreshes)
   const [focusTask, setFocusTask] = useState<Task | null>(null)
   const [focusTotalSeconds, setFocusTotalSeconds] = useState(0)
   const [focusSecondsLeft, setFocusSecondsLeft] = useState(0)
   const [focusPaused, setFocusPaused] = useState(false)
+  const [focusEndsAtMs, setFocusEndsAtMs] = useState<number | null>(null)
   const focusCompletedNotifiedRef = React.useRef<string | null>(null)
 
+  const FOCUS_STORAGE_KEY = 'taskify_focus_session_v1'
+  const ROUTINE_STORAGE_KEY = 'taskify_custom_routine_v1'
+
   useEffect(() => {
-    if (!focusTask || focusPaused || focusSecondsLeft <= 0) return
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active || typeof window === 'undefined') return
+      try {
+        const raw = localStorage.getItem(FOCUS_STORAGE_KEY)
+        if (!raw) return
+        const saved = JSON.parse(raw) as {
+          task?: Task
+          totalSeconds?: number
+          endsAtMs?: number
+          paused?: boolean
+          pausedRemaining?: number
+        }
+        if (!saved.task || !saved.totalSeconds) return
+        const remaining = saved.paused
+          ? Math.max(0, saved.pausedRemaining ?? 0)
+          : Math.max(0, Math.floor(((saved.endsAtMs ?? 0) - Date.now()) / 1000))
+        if (remaining > 0) {
+          setFocusTask(saved.task)
+          setFocusTotalSeconds(saved.totalSeconds)
+          setFocusSecondsLeft(remaining)
+          setFocusPaused(Boolean(saved.paused))
+          setFocusEndsAtMs(saved.paused ? null : (saved.endsAtMs ?? null))
+        } else {
+          localStorage.removeItem(FOCUS_STORAGE_KEY)
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!focusTask || focusPaused || !focusEndsAtMs) return
 
     const timer = setInterval(() => {
-      setFocusSecondsLeft((prev) => Math.max(0, prev - 1))
+      const nextLeft = Math.max(0, Math.floor((focusEndsAtMs - Date.now()) / 1000))
+      setFocusSecondsLeft(nextLeft)
     }, 1000)
 
     return () => clearInterval(timer)
-  }, [focusTask, focusPaused, focusSecondsLeft])
+  }, [focusTask, focusPaused, focusEndsAtMs])
+
+  useEffect(() => {
+    if (!focusTask || isSessionRunning) return
+    if (focusSecondsLeft > 0) {
+      const mins = Math.floor(focusSecondsLeft / 60)
+      const secs = focusSecondsLeft % 60
+      document.title = `⏱️ ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} | Taskify`
+      return () => {
+        document.title = 'Taskify | Gamified Anti-Cheat Productivity'
+      }
+    }
+  }, [focusTask, focusSecondsLeft, isSessionRunning])
 
   useEffect(() => {
     if (!focusTask || focusTotalSeconds <= 0 || focusSecondsLeft > 0) return
     if (focusCompletedNotifiedRef.current === focusTask.id) return
     focusCompletedNotifiedRef.current = focusTask.id
+    try {
+      localStorage.removeItem(FOCUS_STORAGE_KEY)
+    } catch {
+      // Ignore storage error
+    }
 
     playChime('session-end')
     triggerHaptic([40, 60, 40])
@@ -110,12 +167,66 @@ export function HomeView() {
 
   const startFocusSession = (task: Task) => {
     const mins = getQuestFocusMinutes(task)
+    const totalSecs = mins * 60
+    const endsAt = Date.now() + totalSecs * 1000
     focusCompletedNotifiedRef.current = null
     setFocusTask(task)
-    setFocusTotalSeconds(mins * 60)
-    setFocusSecondsLeft(mins * 60)
+    setFocusTotalSeconds(totalSecs)
+    setFocusSecondsLeft(totalSecs)
     setFocusPaused(false)
+    setFocusEndsAtMs(endsAt)
+    try {
+      localStorage.setItem(
+        FOCUS_STORAGE_KEY,
+        JSON.stringify({
+          task,
+          totalSeconds: totalSecs,
+          endsAtMs: endsAt,
+          paused: false,
+        })
+      )
+    } catch {
+      // Ignore storage errors
+    }
     triggerHaptic(20)
+  }
+
+  const toggleFocusPause = () => {
+    if (!focusTask) return
+    if (focusPaused) {
+      const nextEnds = Date.now() + focusSecondsLeft * 1000
+      setFocusPaused(false)
+      setFocusEndsAtMs(nextEnds)
+      try {
+        localStorage.setItem(
+          FOCUS_STORAGE_KEY,
+          JSON.stringify({
+            task: focusTask,
+            totalSeconds: focusTotalSeconds,
+            endsAtMs: nextEnds,
+            paused: false,
+          })
+        )
+      } catch {
+        // Ignore
+      }
+    } else {
+      setFocusPaused(true)
+      setFocusEndsAtMs(null)
+      try {
+        localStorage.setItem(
+          FOCUS_STORAGE_KEY,
+          JSON.stringify({
+            task: focusTask,
+            totalSeconds: focusTotalSeconds,
+            paused: true,
+            pausedRemaining: focusSecondsLeft,
+          })
+        )
+      } catch {
+        // Ignore
+      }
+    }
   }
 
   const stopFocusSession = () => {
@@ -123,6 +234,15 @@ export function HomeView() {
     setFocusSecondsLeft(0)
     setFocusTotalSeconds(0)
     setFocusPaused(false)
+    setFocusEndsAtMs(null)
+    try {
+      localStorage.removeItem(FOCUS_STORAGE_KEY)
+    } catch {
+      // Ignore
+    }
+    if (!isSessionRunning) {
+      document.title = 'Taskify | Gamified Anti-Cheat Productivity'
+    }
   }
 
   const handleRepeatTomorrow = async (task: Task) => {
@@ -146,11 +266,22 @@ export function HomeView() {
   const handleLoadDailyRoutine = async () => {
     setAddingRoutine(true)
     const today = getLocalTodayDateString()
-    const routineQuests = [
+    let routineQuests = [
       { title: 'Morning Deep Work Session', points: 20, start_time: '09:00', end_time: '10:00' },
       { title: 'Skill Study & Practice', points: 15, start_time: '14:00', end_time: '14:45' },
       { title: 'Workout & Mobility', points: 10, start_time: '18:00', end_time: '18:30' },
     ]
+    try {
+      const saved = localStorage.getItem(ROUTINE_STORAGE_KEY)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          routineQuests = parsed
+        }
+      }
+    } catch {
+      // Use default routine
+    }
     try {
       for (const rq of routineQuests) {
         await createTask({ ...rq, scheduled_date: today })
@@ -161,6 +292,30 @@ export function HomeView() {
       addToast({ title: 'Routine Error', message: msg, type: 'error' })
     } finally {
       setAddingRoutine(false)
+    }
+  }
+
+  const handleSaveCurrentAsRoutine = () => {
+    if (todayTasks.length === 0) return
+    const template = todayTasks.slice(0, 6).map((t) => ({
+      title: t.title,
+      points: t.points,
+      start_time: t.start_time ? t.start_time.slice(0, 5) : '09:00',
+      end_time: t.end_time ? t.end_time.slice(0, 5) : '09:30',
+    }))
+    try {
+      localStorage.setItem(ROUTINE_STORAGE_KEY, JSON.stringify(template))
+      addToast({
+        title: 'Custom Routine Saved',
+        message: `Saved ${template.length} quests as your 1-tap Daily Routine!`,
+        type: 'success',
+      })
+    } catch {
+      addToast({
+        title: 'Could Not Save Routine',
+        message: 'Local storage is unavailable in this browser mode.',
+        type: 'warning',
+      })
     }
   }
 
@@ -435,7 +590,7 @@ export function HomeView() {
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setFocusPaused((p) => !p)}
+                  onClick={toggleFocusPause}
                   className="py-1.5 px-3 rounded-xl bg-[#182038] hover:bg-[#1f2a48] border border-[#283354] text-slate-200 text-xs font-bold flex items-center gap-1.5 transition"
                 >
                   {focusPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
@@ -478,13 +633,34 @@ export function HomeView() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => startRestBreak(5, '5m Micro Rest')}
+                className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-xl bg-[#122026] hover:bg-[#162b33] text-teal-300 border border-teal-500/30 text-xs font-bold transition active:scale-95"
+                title="Take a 5-minute guided recharge break"
+              >
+                <Coffee className="w-3.5 h-3.5" />
+                <span>5m Rest</span>
+              </button>
+
+              {todayTasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSaveCurrentAsRoutine}
+                  className="inline-flex items-center gap-1 py-1.5 px-2 rounded-xl bg-[#151b2e] hover:bg-[#1c243d] text-slate-300 hover:text-amber-300 border border-[#232b45] text-xs font-bold transition active:scale-95"
+                  title="Save today's schedule as your custom 1-tap Routine"
+                >
+                  <BookmarkCheck className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleLoadDailyRoutine}
                 disabled={addingRoutine}
                 className="inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-[#151b2e] hover:bg-[#1c243d] text-cyan-300 border border-cyan-500/30 text-xs font-bold transition active:scale-95 disabled:opacity-50"
-                title="Add 3 balanced daily routine quests (+45 pts potential)"
+                title="Load your daily routine quests"
               >
                 <ListPlus className="w-3.5 h-3.5" />
                 <span>{addingRoutine ? 'Adding...' : 'Routine'}</span>

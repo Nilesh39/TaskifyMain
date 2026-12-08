@@ -30,6 +30,10 @@ export default async function HomePage() {
     user = authUser
 
     if (user) {
+      const windowDate = new Date()
+      windowDate.setDate(windowDate.getDate() - 45)
+      const windowStartStr = windowDate.toISOString().split('T')[0]
+
       // Execute all initial dashboard queries in parallel (1 round-trip instead of 6 sequential queries)
       const [
         profileRes,
@@ -44,6 +48,7 @@ export default async function HomePage() {
           .from('tasks')
           .select('*')
           .eq('user_id', user.id)
+          .gte('scheduled_date', windowStartStr)
           .order('created_at', { ascending: false }),
         supabase
           .from('daily_stats')

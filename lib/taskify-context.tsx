@@ -18,7 +18,14 @@ import {
   NotificationPermissionState,
   persistNotifiedKeyForDate,
   sendLiveNotification,
+  syncPushSubscription,
 } from '@/lib/notifications'
+import { addDaysToDateString } from '@/lib/ai-scheduling'
+import {
+  ActiveRestSession,
+  loadStoredRestSession,
+  saveStoredRestSession,
+} from '@/lib/rest-timer'
 import { Database } from '@/types/database.types'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -41,6 +48,16 @@ export function getLocalTodayDateString(): string {
   const month = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+export interface RestState {
+  streak_shields: number
+  rest_days: string[]
+  rest_sessions_count: number
+  rest_minutes_total: number
+  shield_cost: number
+  free_weekly_available: boolean
+  is_today_rest: boolean
 }
 
 interface TaskifyContextType {
@@ -87,10 +104,17 @@ interface TaskifyContextType {
   ) => Promise<void>
   deleteTask: (taskId: string) => Promise<void>
   unlockReward: (minutes: number, mode: 'instant' | 'inventory') => Promise<void>
-  useInventory: (inventoryId: string) => Promise<void>
+  activateInventory: (inventoryId: string) => Promise<void>
   topUpSession: (sessionId: string, extraMinutes: number) => Promise<void>
   cancelSession: (sessionId: string) => Promise<{ refundPoints: number }>
   claimDailyBonus: () => Promise<void>
+  restSession: ActiveRestSession | null
+  restRemainingSeconds: number
+  restState: RestState
+  startRestBreak: (minutes: number, label?: string) => void
+  stopRestBreak: () => void
+  buyStreakShield: () => Promise<void>
+  activateRestDay: () => Promise<void>
 }
 
 const TaskifyContext = createContext<TaskifyContextType | undefined>(undefined)
@@ -150,6 +174,17 @@ export function TaskifyProvider({
   const [localToday, setLocalToday] = useState<string>(getLocalTodayDateString)
   const [dataVersion, setDataVersion] = useState<number>(0)
   const [liveStatus, setLiveStatus] = useState<'live' | 'syncing' | 'offline'>('live')
+  const [restSession, setRestSession] = useState<ActiveRestSession | null>(null)
+  const [restRemainingSeconds, setRestRemainingSeconds] = useState<number>(0)
+  const [restState, setRestState] = useState<RestState>({
+    streak_shields: 0,
+    rest_days: [],
+    rest_sessions_count: 0,
+    rest_minutes_total: 0,
+    shield_cost: 30,
+    free_weekly_available: true,
+    is_today_rest: false,
+  })
 
   // Server time offset tracking & stable refs to avoid effect re-fetch loops
   const serverOffsetMsRef = useRef<number>(0)
@@ -157,10 +192,13 @@ export function TaskifyProvider({
   const notifiedTasksDateRef = useRef<string>('')
   const notifiedSessionKeysRef = useRef<Set<string>>(new Set())
   const activeSessionRef = useRef<ActiveSession | null>(initialActiveSession)
-  activeSessionRef.current = activeSession
   const hasInitialSSRDataRef = useRef<boolean>(Boolean(initialProfile))
   const broadcastRef = useRef<BroadcastChannel | null>(null)
   const isRefreshingRef = useRef<boolean>(false)
+
+  useEffect(() => {
+    activeSessionRef.current = activeSession
+  }, [activeSession])
 
   const notifyOtherTabs = useCallback(() => {
     try {
@@ -238,12 +276,14 @@ export function TaskifyProvider({
         if (!user) return
         setCurrentUserEmail(user.email)
 
+        const windowStart = addDaysToDateString(getLocalTodayDateString(), -45)
         const [profileRes, tasksRes, statsRes, invRes, ledgerRes] = await Promise.all([
           supabase.from('profiles').select('*').eq('id', user.id).single(),
           supabase
             .from('tasks')
             .select('*')
             .eq('user_id', user.id)
+            .gte('scheduled_date', windowStart)
             .order('scheduled_date', { ascending: true })
             .order('created_at', { ascending: false }),
           supabase
@@ -294,15 +334,36 @@ export function TaskifyProvider({
     await refreshData({ broadcast: true, silent: true })
   }, [refreshData])
 
+  const refreshRestState = useCallback(async () => {
+    try {
+      const today = getLocalTodayDateString()
+      const res = await fetch(`/api/rest?local_date=${today}`, { cache: 'no-store' })
+      if (res.ok) {
+        const json = (await res.json()) as Partial<RestState>
+        setRestState((prev) => ({ ...prev, ...json }))
+      }
+    } catch {
+      // Ignore background rest state sync error
+    }
+  }, [])
+
   // Initial mount: SSR already loaded profile/tasks/stats/inventory/ledger;
   // only sync active timer if a session is running, or fetch if SSR didn't provide data.
   useEffect(() => {
-    if (!hasInitialSSRDataRef.current) {
-      refreshData()
-    } else if (activeSessionRef.current?.status === 'running') {
-      syncActiveSession()
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      void refreshRestState()
+      if (!hasInitialSSRDataRef.current) {
+        void refreshData()
+      } else if (activeSessionRef.current?.status === 'running') {
+        void syncActiveSession()
+      }
+    })
+    return () => {
+      active = false
     }
-  }, [refreshData, syncActiveSession])
+  }, [refreshData, syncActiveSession, refreshRestState])
 
   // Midnight local date rollover check (auto-unlocks future quests at 12:00 AM without refresh)
   useEffect(() => {
@@ -461,7 +522,6 @@ export function TaskifyProvider({
   // Derived strictly from ends_at - (Date.now() + serverOffsetMs)
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'running') {
-      setRemainingSeconds(0)
       return
     }
 
@@ -511,7 +571,58 @@ export function TaskifyProvider({
     }, 1000)
 
     return () => clearInterval(interval)
-  }, [activeSession, syncActiveSession])
+  }, [activeSession, syncActiveSession, addToast])
+
+  // Rest & Recovery persisted countdown loop
+  useEffect(() => {
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      const stored = loadStoredRestSession()
+      if (stored) {
+        setRestSession(stored)
+        setRestRemainingSeconds(Math.max(0, Math.floor((stored.endsAtMs - Date.now()) / 1000)))
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!restSession) return
+
+    const tick = () => {
+      const secs = Math.max(0, Math.floor((restSession.endsAtMs - Date.now()) / 1000))
+      setRestRemainingSeconds(secs)
+      if (secs <= 0) {
+        const completedMins = Math.max(1, Math.round(restSession.totalSeconds / 60))
+        const label = restSession.label
+        saveStoredRestSession(null)
+        setRestSession(null)
+        setRestRemainingSeconds(0)
+        playChime('session-end')
+        triggerHaptic([30, 50, 30])
+        addToast({
+          title: 'Rest Break Complete 🌿',
+          message: `${label} (${completedMins}m) finished. Mind refreshed — ready to lock in!`,
+          type: 'success',
+        })
+        void sendLiveNotification('Rest Complete — Ready to Focus!', {
+          body: `Your ${completedMins}m ${label} finished. Jump back into your next quest!`,
+          tag: `rest-done-${restSession.startedAtMs}`,
+        })
+        void fetch('/api/rest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'log_break', minutes: completedMins }),
+        }).then(() => refreshRestState())
+      }
+    }
+
+    const timer = setInterval(tick, 1000)
+    return () => clearInterval(timer)
+  }, [restSession, addToast, refreshRestState])
 
   // Visibility and focus listeners to re-sync with server clock
   useEffect(() => {
@@ -544,6 +655,9 @@ export function TaskifyProvider({
       setNotificationPermission(perm)
       setNotificationsEnabled(perm === 'granted')
       setNeedsIosInstallForAlerts(needsIosHomeScreenInstall())
+      if (perm === 'granted') {
+        void syncPushSubscription()
+      }
     }
 
     syncPermissionState()
@@ -635,6 +749,7 @@ export function TaskifyProvider({
       setNotificationPermission(permission)
       setNotificationsEnabled(granted)
       if (granted) {
+        void syncPushSubscription()
         await sendLiveNotification('Taskify Alerts Armed! 🔔', {
           body: 'You will receive live reminders 5m before quests, at start/end times, and when passes finish.',
           tag: 'taskify-welcome-alert',
@@ -963,7 +1078,7 @@ export function TaskifyProvider({
     await syncAndBroadcast()
   }
 
-  const useInventory = async (inventoryId: string) => {
+  const activateInventory = async (inventoryId: string) => {
     const res = await fetch(`/api/inventory/${inventoryId}/use`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1050,8 +1165,81 @@ export function TaskifyProvider({
     await syncAndBroadcast()
   }
 
+  const startRestBreak = useCallback(
+    (minutes: number, label = 'Guided Rest Break') => {
+      const safeMins = Math.min(120, Math.max(1, Math.round(minutes)))
+      const totalSeconds = safeMins * 60
+      const startedAtMs = Date.now()
+      const nextSession: ActiveRestSession = {
+        startedAtMs,
+        endsAtMs: startedAtMs + totalSeconds * 1000,
+        totalSeconds,
+        label,
+      }
+      saveStoredRestSession(nextSession)
+      setRestSession(nextSession)
+      setRestRemainingSeconds(totalSeconds)
+      triggerHaptic([20, 30])
+      addToast({
+        title: `Rest Break Started (${safeMins}m)`,
+        message: `${label} — step back, hydrate, and breathe.`,
+        type: 'info',
+      })
+    },
+    [addToast]
+  )
+
+  const stopRestBreak = useCallback(() => {
+    saveStoredRestSession(null)
+    setRestSession(null)
+    setRestRemainingSeconds(0)
+  }, [])
+
+  const buyStreakShield = async () => {
+    const res = await fetch('/api/rest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'buy_shield' }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Could not purchase Streak Shield')
+    }
+    triggerHaptic([25, 45, 25])
+    addToast({
+      title: 'Streak Shield Acquired 🛡️',
+      message: `30 pts spent. You now hold ${json.streak_shields} Streak Shield(s).`,
+      type: 'success',
+    })
+    await Promise.all([syncAndBroadcast(), refreshRestState()])
+  }
+
+  const activateRestDay = async () => {
+    const today = getLocalTodayDateString()
+    const res = await fetch('/api/rest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'activate_rest_day', local_date: today }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Could not activate Rest Day')
+    }
+    triggerHaptic([25, 45, 25])
+    addToast({
+      title: 'Recovery Rest Day Active 🌿',
+      message: json.used_free_weekly
+        ? 'Weekly free Rest Day applied! Your streak is protected today.'
+        : 'Streak Shield consumed! Your streak is safely protected today.',
+      type: 'success',
+    })
+    await Promise.all([syncAndBroadcast(), refreshRestState()])
+  }
+
   // Today's Stats (uses reactive localToday so midnight rollover updates live)
   const todayStats = dailyStats.find((s) => s.stat_date === localToday) || null
+  const isSessionRunning = Boolean(activeSession && activeSession.status === 'running')
+  const effectiveRemainingSeconds = isSessionRunning ? remainingSeconds : 0
 
   return (
     <TaskifyContext.Provider
@@ -1062,8 +1250,8 @@ export function TaskifyProvider({
         todayStats,
         inventory,
         activeSession,
-        remainingSeconds,
-        isSessionRunning: Boolean(activeSession && activeSession.status === 'running'),
+        remainingSeconds: effectiveRemainingSeconds,
+        isSessionRunning,
         ledger,
         userEmail: currentUserEmail,
         toasts,
@@ -1083,10 +1271,17 @@ export function TaskifyProvider({
         updateTask,
         deleteTask,
         unlockReward,
-        useInventory,
+        activateInventory,
         topUpSession,
         cancelSession,
         claimDailyBonus,
+        restSession,
+        restRemainingSeconds,
+        restState,
+        startRestBreak,
+        stopRestBreak,
+        buyStreakShield,
+        activateRestDay,
       }}
     >
       {children}

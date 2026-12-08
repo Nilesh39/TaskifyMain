@@ -16,6 +16,7 @@ import {
   Zap,
   Trophy,
   Download,
+  Coffee,
 } from 'lucide-react'
 import { NavTab } from './BottomNav'
 
@@ -73,6 +74,14 @@ export function DesktopSidebar({
       badge: inventoryCount > 0 ? inventoryCount : undefined,
       activeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.12)]',
       iconActiveClass: 'text-emerald-400',
+    },
+    {
+      id: 'rest' as NavTab,
+      label: 'Rest & Recovery',
+      sublabel: 'Breaks & Streak Shield',
+      icon: Coffee,
+      activeClass: 'bg-teal-500/15 text-teal-300 border-teal-500/40 shadow-[0_0_20px_rgba(20,184,166,0.12)]',
+      iconActiveClass: 'text-teal-400',
     },
     {
       id: 'analytics' as NavTab,

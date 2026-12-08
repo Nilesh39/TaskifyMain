@@ -15,6 +15,11 @@ export async function GET(request: Request) {
     const now = new Date()
     const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     const monthParam = searchParams.get('month') || defaultMonth
+    const localDateParam = searchParams.get('local_date')
+    const localToday =
+      localDateParam && /^\d{4}-\d{2}-\d{2}$/.test(localDateParam)
+        ? localDateParam
+        : now.toISOString().split('T')[0]
 
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)) {
       return NextResponse.json(
@@ -65,6 +70,13 @@ export async function GET(request: Request) {
       })
     })
 
+    const restDaysList = Array.isArray(user.user_metadata?.rest_days)
+      ? (user.user_metadata.rest_days as unknown[]).filter(
+          (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+        )
+      : []
+    const restDaysSet = new Set(restDaysList)
+
     // Construct array for all days of the month
     const daily = []
     let totalPointsMonth = 0
@@ -74,6 +86,7 @@ export async function GET(request: Request) {
       const dateStr = `${monthParam}-${String(day).padStart(2, '0')}`
       const stat = statMap.get(dateStr)
       const points = stat ? stat.points_earned : 0
+      const isRestDay = restDaysSet.has(dateStr)
       const targetMet = stat ? stat.target_met : points >= 40
 
       if (targetMet) daysSuccessful++
@@ -84,22 +97,26 @@ export async function GET(request: Request) {
         day,
         points_earned: points,
         target_met: targetMet,
+        is_rest_day: isRestDay,
       })
     }
 
-    // Compute Streaks across all recorded dates
-    // A day is considered meeting the streak if points_earned >= 40 or target_met is true
+    // Compute Streaks across all recorded dates (Rest Days bridge consecutive days without breaking streak)
     let longestStreak = 0
     let currentStreakCount = 0
     let prevDate: Date | null = null
 
-    const successfulDates = (allStats || [])
-      .filter((s) => s.target_met || s.points_earned >= 40)
-      .map((s) => s.stat_date)
-      .sort()
+    const streakDatesSet = new Set(
+      (allStats || [])
+        .filter((s) => s.target_met || s.points_earned >= 40)
+        .map((s) => s.stat_date)
+    )
+    for (const rd of restDaysSet) {
+      streakDatesSet.add(rd)
+    }
+    const streakDates = Array.from(streakDatesSet).sort()
 
-    // Deduplicate and process consecutive calendar days
-    for (const dStr of successfulDates) {
+    for (const dStr of streakDates) {
       const d = new Date(dStr + 'T00:00:00')
       if (!prevDate) {
         currentStreakCount = 1
@@ -117,12 +134,13 @@ export async function GET(request: Request) {
       }
     }
 
-    // Compute current active streak ending today or yesterday
+    // Compute current active streak ending at client localToday or yesterday
     let currentStreak = 0
     if (prevDate) {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const diffFromToday = Math.round((today.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24))
+      const localTodayDate = new Date(localToday + 'T00:00:00')
+      const diffFromToday = Math.round(
+        (localTodayDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)
+      )
       if (diffFromToday <= 1) {
         currentStreak = currentStreakCount
       } else {
@@ -139,6 +157,7 @@ export async function GET(request: Request) {
       days_successful: daysSuccessful,
       days_in_month: daysInMonth,
       success_rate: Math.round((daysSuccessful / daysInMonth) * 100),
+      rest_days_count: restDaysSet.size,
     })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal Server Error'

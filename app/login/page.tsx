@@ -4,16 +4,14 @@ import React, { useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient, formatAuthError } from '@/lib/supabase/client'
-import { 
-  ShieldCheck, 
-  Lock, 
-  Mail, 
-  Sparkles, 
-  ArrowRight, 
-  AlertCircle, 
-  CheckCircle2, 
+import {
+  ShieldCheck,
+  Lock,
+  Mail,
+  ArrowRight,
+  AlertCircle,
+  CheckCircle2,
   Gamepad2,
-  Terminal
 } from 'lucide-react'
 
 function LoginForm() {

@@ -1,19 +1,16 @@
 'use client'
 
 import React, { useState, useEffect, useCallback } from 'react'
-import { Database, LedgerType } from '@/types/database.types'
+import { Database } from '@/types/database.types'
 import { useTaskify } from '@/lib/taskify-context'
-import { 
-  X, 
-  FileText, 
-  ArrowDownLeft, 
-  ArrowUpRight, 
-  Coins, 
-  Filter, 
-  ChevronLeft, 
-  ChevronRight, 
-  ShieldCheck,
-  RefreshCw
+import {
+  X,
+  FileText,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Filter,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 
 type LedgerEntry = Database['public']['Tables']['wallet_ledger']['Row']
@@ -34,7 +31,6 @@ export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProp
   const [error, setError] = useState<string | null>(null)
 
   const fetchLedger = useCallback(async (p: number, t: string) => {
-    setLoading(true)
     setError(null)
     try {
       const res = await fetch(`/api/wallet/ledger?type=${t}&page=${p}&limit=15`)
@@ -56,8 +52,16 @@ export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProp
   }, [])
 
   useEffect(() => {
-    if (isOpen) {
-      fetchLedger(page, filterType)
+    if (!isOpen) return
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) {
+        setLoading(true)
+        void fetchLedger(page, filterType)
+      }
+    })
+    return () => {
+      active = false
     }
   }, [isOpen, page, filterType, dataVersion, fetchLedger])
 

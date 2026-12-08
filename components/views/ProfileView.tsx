@@ -1,25 +1,20 @@
 'use client'
 
 import React, { useState } from 'react'
-import { 
-  User, 
-  ShieldCheck, 
-  Lock, 
-  LogOut, 
-  FileText, 
-  ArrowUpRight, 
-  ArrowDownLeft, 
-  Coins, 
+import {
+  User,
+  ShieldCheck,
+  Lock,
+  LogOut,
+  FileText,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Coins,
   Trophy,
-  CheckCircle2,
-  KeyRound,
   Download,
-  ExternalLink,
-  Sparkles,
-  Zap,
   ChevronRight,
   Database as DatabaseIcon,
-  Loader2
+  Loader2,
 } from 'lucide-react'
 import { Database } from '@/types/database.types'
 import { useTaskify } from '@/lib/taskify-context'

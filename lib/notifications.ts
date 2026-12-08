@@ -105,6 +105,55 @@ export async function sendLiveNotification(
   }
 }
 
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const rawData = window.atob(base64)
+  const outputArray = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i)
+  }
+  return outputArray
+}
+
+/**
+ * Registers the browser with Web Push if NEXT_PUBLIC_VAPID_PUBLIC_KEY is configured,
+ * storing the PushSubscription server-side for background delivery when the app is closed.
+ */
+export async function syncPushSubscription(): Promise<boolean> {
+  if (typeof window === 'undefined' || !('PushManager' in window)) return false
+  const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()
+  if (!vapidKey) return false
+
+  try {
+    const registration = await getReadyServiceWorker()
+    if (!registration) return false
+
+    let subscription = await registration.pushManager.getSubscription()
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
+      })
+    }
+
+    const json = subscription.toJSON()
+    if (!json.endpoint) return false
+
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        endpoint: json.endpoint,
+        keys: json.keys,
+      }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 const STORAGE_PREFIX = 'taskify_notified_'
 
 export function loadNotifiedKeysForDate(dateStr: string): Set<string> {

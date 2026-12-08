@@ -15,16 +15,20 @@ export function usePwaInstall() {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
-    // Detect standalone installed mode
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true
-    setIsInstalled(standalone)
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      // Detect standalone installed mode
+      const standalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true
+      setIsInstalled(standalone)
 
-    // Detect iOS Safari for manual "Add to Home Screen" instructions
-    const ua = window.navigator.userAgent.toLowerCase()
-    const iosDevice = /iphone|ipad|ipod/.test(ua)
-    setIsIos(iosDevice && !standalone)
+      // Detect iOS Safari for manual "Add to Home Screen" instructions
+      const ua = window.navigator.userAgent.toLowerCase()
+      const iosDevice = /iphone|ipad|ipod/.test(ua)
+      setIsIos(iosDevice && !standalone)
+    })
 
     // Register Service Worker for installability
     if ('serviceWorker' in navigator) {
@@ -45,6 +49,7 @@ export function usePwaInstall() {
     window.addEventListener('appinstalled', handleAppInstalled)
 
     return () => {
+      active = false
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
       window.removeEventListener('appinstalled', handleAppInstalled)
     }

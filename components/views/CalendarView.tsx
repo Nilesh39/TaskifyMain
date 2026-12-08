@@ -3,20 +3,16 @@
 import React, { useState } from 'react'
 import { Database } from '@/types/database.types'
 import { useTaskify } from '@/lib/taskify-context'
-import { 
-  Calendar as CalendarIcon, 
-  ChevronLeft, 
-  ChevronRight, 
-  Clock, 
-  Plus, 
-  Bell, 
-  BellOff, 
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Plus,
+  Bell,
+  BellOff,
   CheckCircle2,
-  Circle,
-  Trophy,
-  Sparkles,
   Info,
-  ShieldCheck,
   Edit2,
   Trash2,
   Check,
@@ -83,7 +79,6 @@ export function CalendarView() {
     .reduce((sum, t) => sum + t.points, 0)
 
   const isFutureDate = selectedDate > localToday
-  const isPastDate = selectedDate < localToday
   const isTodaySelected = selectedDate === localToday
 
   const handleComplete = async (taskId: string) => {

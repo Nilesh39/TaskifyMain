@@ -14,9 +14,11 @@ import { StoreView } from '../views/StoreView'
 import { AnalyticsView } from '../views/AnalyticsView'
 import { LockingAppsView } from '../views/LockingAppsView'
 import { ProfileView } from '../views/ProfileView'
+import { RestView } from '../views/RestView'
 import { ActiveTimerWidget } from '../timer/ActiveTimerWidget'
+import { ActiveRestWidget } from '../timer/ActiveRestWidget'
 import { ToastContainer } from '../notifications/ToastContainer'
-import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff, Bell, BellOff } from 'lucide-react'
+import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff, Bell, BellOff, Coffee } from 'lucide-react'
 import { TaskModal } from '../modals/TaskModal'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -49,6 +51,10 @@ const TAB_META: Record<NavTab, { title: string; subtitle: string }> = {
     title: 'Reward Store & Inventory',
     subtitle: 'Unlock gaming passes with 50% bulk savings or activate saved vouchers.',
   },
+  rest: {
+    title: 'Rest & Recovery Lounge',
+    subtitle: 'Guided recharge breaks, box breathing, and Streak Shield rest-day protection.',
+  },
   analytics: {
     title: 'Productivity & Streak Analytics',
     subtitle: 'Track consecutive 40-pt days, monthly output, and rank progression.',
@@ -79,17 +85,19 @@ function InnerAppShell() {
     notificationsEnabled,
     notificationPermission,
     toggleNotifications,
+    restRemainingSeconds,
     addToast,
   } = useTaskify()
   const { canPromptInstall, isInstalled, isIos, triggerInstall } = usePwaInstall()
 
   const [activeTab, setActiveTab] = useState<NavTab>('home')
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false)
-  const [isOnline, setIsOnline] = useState(true)
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  )
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    setIsOnline(navigator.onLine)
     const goOnline = () => setIsOnline(true)
     const goOffline = () => setIsOnline(false)
     window.addEventListener('online', goOnline)
@@ -98,6 +106,41 @@ function InnerAppShell() {
       window.removeEventListener('online', goOnline)
       window.removeEventListener('offline', goOffline)
     }
+  }, [])
+
+  // Desktop keyboard shortcuts (1-7 tabs, N new quest, R rest lounge)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+
+      const key = e.key.toLowerCase()
+      if (key === 'n') {
+        e.preventDefault()
+        setIsQuickCreateOpen(true)
+      } else if (key === 'r') {
+        e.preventDefault()
+        setActiveTab('rest')
+      } else if (key === '1') setActiveTab('home')
+      else if (key === '2') setActiveTab('calendar')
+      else if (key === '3') setActiveTab('store')
+      else if (key === '4') setActiveTab('rest')
+      else if (key === '5') setActiveTab('analytics')
+      else if (key === '6') setActiveTab('locking-apps')
+      else if (key === '7') setActiveTab('profile')
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   const handleInstallApp = async () => {
@@ -191,6 +234,20 @@ function InnerAppShell() {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
+                  onClick={() => setActiveTab('rest')}
+                  className={`p-2 rounded-xl border transition active:scale-95 ${
+                    activeTab === 'rest' || restRemainingSeconds > 0
+                      ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+                      : 'bg-[#121624] border-[#1e263d] text-slate-300 hover:text-teal-300'
+                  }`}
+                  title="Rest & Recovery Lounge"
+                  aria-label="Open Rest and Recovery"
+                >
+                  <Coffee className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => void toggleNotifications()}
                   className={`p-2 rounded-xl border transition active:scale-95 ${
                     notificationsEnabled
@@ -272,6 +329,20 @@ function InnerAppShell() {
 
               <button
                 type="button"
+                onClick={() => setActiveTab('rest')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition active:scale-95 ${
+                  activeTab === 'rest' || restRemainingSeconds > 0
+                    ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+                    : 'bg-[#121624] hover:bg-[#171d30] border-[#1e263d] text-slate-300 hover:text-teal-300'
+                }`}
+                title="Open Rest & Recovery Lounge (Shortcut: R)"
+              >
+                <Coffee className="w-3.5 h-3.5 text-teal-300" />
+                <span>{restRemainingSeconds > 0 ? 'Resting' : 'Rest'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => void toggleNotifications()}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition active:scale-95 ${
                   notificationsEnabled
@@ -328,6 +399,9 @@ function InnerAppShell() {
           {/* Persistent Strict Anti-Cheat Active Timer HUD */}
           <ActiveTimerWidget />
 
+          {/* Persistent Guided Rest Break HUD */}
+          <ActiveRestWidget />
+
           {/* Offline Mode Notice Banner */}
           {!isOnline && (
             <div className="w-full bg-amber-950/90 border-b border-amber-500/40 px-4 py-1.5 text-center text-[11px] font-bold text-amber-200 flex items-center justify-center gap-2">
@@ -344,6 +418,8 @@ function InnerAppShell() {
           {activeTab === 'calendar' && <CalendarView />}
 
           {activeTab === 'store' && <StoreView />}
+
+          {activeTab === 'rest' && <RestView />}
 
           {activeTab === 'analytics' && (
             <AnalyticsView

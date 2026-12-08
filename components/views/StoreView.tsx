@@ -3,17 +3,14 @@
 import React, { useState } from 'react'
 import { useTaskify } from '@/lib/taskify-context'
 import { 
-  ShoppingBag, 
-  Gamepad2, 
-  Sparkles, 
-  Clock, 
-  Play, 
-  Coins, 
-  Ticket, 
-  Flame, 
-  ArrowRight,
+  ShoppingBag,
+  Sparkles,
+  Clock,
+  Play,
+  Coins,
+  Ticket,
+  Flame,
   ShieldCheck,
-  CheckCircle2,
   Package,
   Bot,
 } from 'lucide-react'
@@ -27,7 +24,7 @@ export function StoreView() {
     localToday,
     activeSession,
     unlockReward,
-    useInventory,
+    activateInventory,
   } = useTaskify()
 
   const [selectedMinutes, setSelectedMinutes] = useState<number>(60)
@@ -75,7 +72,7 @@ export function StoreView() {
   const handleUseVoucher = async (invId: string) => {
     setActivatingId(invId)
     try {
-      await useInventory(invId)
+      await activateInventory(invId)
     } finally {
       setActivatingId(null)
     }
