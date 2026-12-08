@@ -6,6 +6,10 @@ import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
 import { playChime, triggerHaptic } from '@/lib/sound'
 import { sendLiveNotification } from '@/lib/notifications'
 import {
+  computeGhostRivalProgress,
+  MysteryChestReward,
+} from '@/lib/gamification-shared'
+import {
   Trophy,
   CheckCircle2,
   Circle,
@@ -26,9 +30,15 @@ import {
   ListPlus,
   BookmarkCheck,
   Coffee,
+  Flame,
+  Gift,
+  Ghost,
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
 import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
+import { ProofCheckInModal } from '@/components/modals/ProofCheckInModal'
+import { BossBetModal } from '@/components/modals/BossBetModal'
+import { MysteryChestModal } from '@/components/modals/MysteryChestModal'
 import { AiTaskSuggester } from '@/components/ai/AiTaskSuggester'
 
 type Task = Database['public']['Tables']['tasks']['Row']
@@ -53,6 +63,7 @@ export function HomeView() {
   const {
     profile,
     tasks,
+    dailyStats,
     todayStats,
     localToday,
     isSessionRunning,
@@ -61,16 +72,39 @@ export function HomeView() {
     deleteTask,
     claimDailyBonus,
     startRestBreak,
+    gamification,
+    openMysteryChest,
     addToast,
   } = useTaskify()
 
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
   const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null)
+  const [proofTask, setProofTask] = useState<Task | null>(null)
+  const [betTask, setBetTask] = useState<Task | null>(null)
+  const [openingChest, setOpeningChest] = useState(false)
+  const [chestRewardModal, setChestRewardModal] = useState<MysteryChestReward | null>(null)
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null)
   const [claimingBonus, setClaimingBonus] = useState(false)
   const [repeatingId, setRepeatingId] = useState<string | null>(null)
   const [addingRoutine, setAddingRoutine] = useState(false)
+  const [nowMinutesOfDay, setNowMinutesOfDay] = useState<number>(12 * 60)
+
+  useEffect(() => {
+    const syncMins = () => {
+      const d = new Date()
+      setNowMinutesOfDay(d.getHours() * 60 + d.getMinutes())
+    }
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) syncMins()
+    })
+    const t = setInterval(syncMins, 60_000)
+    return () => {
+      active = false
+      clearInterval(t)
+    }
+  }, [])
 
   // Deep-Work Quest Focus Timer State (persisted in localStorage across refreshes)
   const [focusTask, setFocusTask] = useState<Task | null>(null)
@@ -333,14 +367,49 @@ export function HomeView() {
   const scheduledTodayCount = todayTasks.length
   const bonusClaimedToday = profile?.last_bonus_date === localToday
 
-  const handleComplete = async (taskId: string) => {
+  const executeCompleteTask = async (taskId: string, proofNote?: string) => {
     setCompletingTaskId(taskId)
     try {
-      await completeTask(taskId)
+      await completeTask(taskId, proofNote)
     } finally {
       setCompletingTaskId(null)
     }
   }
+
+  const handleComplete = async (taskId: string) => {
+    const target = tasks.find((t) => t.id === taskId)
+    const hasBet = gamification.active_bets.some(
+      (b) => b.task_id === taskId && b.status === 'active'
+    )
+    if (target && (target.points >= 20 || hasBet)) {
+      setProofTask(target)
+      return
+    }
+    await executeCompleteTask(taskId)
+  }
+
+  const handleOpenChest = async () => {
+    if (openingChest) return
+    setOpeningChest(true)
+    try {
+      const reward = await openMysteryChest()
+      setChestRewardModal(reward)
+    } catch (err: unknown) {
+      addToast({
+        title: 'Chest Unavailable',
+        message: err instanceof Error ? err.message : 'Could not open chest',
+        type: 'warning',
+      })
+    } finally {
+      setOpeningChest(false)
+    }
+  }
+
+  const ghostRival = computeGhostRivalProgress({
+    dailyStats,
+    localToday,
+    currentMinutesOfDay: nowMinutesOfDay,
+  })
 
   const handleEditTask = (task: Task) => {
     setTaskToEdit(task)
@@ -539,6 +608,106 @@ export function HomeView() {
         </div>
       </div>
 
+      {/* 2B. Ghost Rival Race + Mystery Loot Chest Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Ghost Rival Racing Bar */}
+        <div
+          className={`${
+            gamification.chest_ready || gamification.last_chest_date === localToday
+              ? 'lg:col-span-8'
+              : 'lg:col-span-12'
+          } rounded-2xl bg-[#111522] border border-[#1e263d] p-4 shadow-lg space-y-2.5`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Ghost className="w-4 h-4 text-purple-400" />
+              <span className="text-xs font-black uppercase tracking-wider text-white">
+                Ghost Rival Race
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                {ghostRival.rivalLabel}
+              </span>
+            </div>
+
+            <span
+              className={`text-[11px] font-bold font-mono ${
+                ghostRival.status === 'ahead'
+                  ? 'text-emerald-400'
+                  : ghostRival.status === 'behind'
+                  ? 'text-amber-300'
+                  : 'text-cyan-300'
+              }`}
+            >
+              {ghostRival.status === 'ahead'
+                ? `+${ghostRival.diff} pts ahead of Ghost!`
+                : ghostRival.status === 'behind'
+                ? `${Math.abs(ghostRival.diff)} pts behind Ghost (${ghostRival.ghostTargetNow} pts now)`
+                : `Tied with Ghost (${ghostRival.ghostTargetNow} pts)`}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-[10px] font-mono">
+              <span className="w-12 text-emerald-300 font-bold shrink-0">YOU</span>
+              <div className="flex-1 bg-[#090b10] h-2 rounded-full overflow-hidden border border-[#1e263d]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-500"
+                  style={{ width: `${ghostRival.userPct}%` }}
+                />
+              </div>
+              <span className="w-12 text-right text-white font-bold shrink-0">
+                {ghostRival.userPointsToday}p
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 text-[10px] font-mono">
+              <span className="w-12 text-purple-300 font-bold shrink-0">GHOST</span>
+              <div className="flex-1 bg-[#090b10] h-2 rounded-full overflow-hidden border border-[#1e263d]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-purple-500/80 to-pink-400/80 transition-all duration-500"
+                  style={{ width: `${ghostRival.ghostPct}%` }}
+                />
+              </div>
+              <span className="w-12 text-right text-slate-400 font-bold shrink-0">
+                {ghostRival.ghostTargetNow}p
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Daily 40-Pt Mystery Loot Chest */}
+        {(gamification.chest_ready || gamification.last_chest_date === localToday) && (
+          <div className="lg:col-span-4 rounded-2xl bg-gradient-to-br from-[#1b1633] via-[#131729] to-[#0f1320] border border-amber-500/40 p-4 shadow-lg flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 shrink-0">
+                <Gift className={`w-5 h-5 ${gamification.chest_ready ? 'animate-bounce' : ''}`} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-black text-white truncate">
+                  {gamification.chest_ready ? 'Mystery Chest Ready!' : 'Today’s Chest Opened'}
+                </div>
+                <p className="text-[11px] text-slate-300 truncate">
+                  {gamification.chest_ready
+                    ? 'Roll bonus pts, voucher or shield'
+                    : gamification.last_chest_reward?.label || 'Reward claimed today'}
+                </p>
+              </div>
+            </div>
+
+            {gamification.chest_ready && (
+              <button
+                type="button"
+                disabled={openingChest}
+                onClick={() => void handleOpenChest()}
+                className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-[#090b10] text-xs font-black shrink-0 shadow-md active:scale-95 disabled:opacity-50"
+              >
+                {openingChest ? 'Opening...' : 'Open'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* 3. Main Content Grid (Mobile: AI above Tasks | Laptop: Tasks Left 7 Cols + AI Right 5 Cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* AI Task Suggester */}
@@ -623,7 +792,7 @@ export function HomeView() {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-extrabold text-white tracking-tight flex items-center gap-2">
                 <Target className="w-4 h-4 text-indigo-400" />
                 <span>Today&apos;s Focus (Active Quests)</span>
@@ -631,6 +800,21 @@ export function HomeView() {
               <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono font-bold">
                 {activeTodayTasks.length}
               </span>
+              {gamification.combo_count >= 1 && (
+                <span
+                  className={`text-[10px] font-black px-2 py-0.5 rounded-full border font-mono ${
+                    gamification.combo_count >= 2
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
+                      : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                  }`}
+                  title="Complete quests within their scheduled window to build a 1.25x–1.5x point combo!"
+                >
+                  {gamification.combo_count}x On-Time Combo
+                  {gamification.combo_multiplier > 1
+                    ? ` (${gamification.combo_multiplier}×)`
+                    : ''}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -734,9 +918,39 @@ export function HomeView() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-[#1a2238]/70 sm:border-0">
-                      <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
-                        +{task.points} pts
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
+                          +{task.points} pts
+                        </span>
+
+                        {(() => {
+                          const activeBet = gamification.active_bets.find(
+                            (b) => b.task_id === task.id && b.status === 'active'
+                          )
+                          if (activeBet) {
+                            return (
+                              <span
+                                className="text-[10px] font-black px-2 py-1 rounded-lg bg-orange-500/20 text-orange-300 border border-orange-500/40 font-mono flex items-center gap-1"
+                                title={`Boss Bet active: Win +${activeBet.payout_points} pts if finished by ${activeBet.deadline_time}`}
+                              >
+                                <Flame className="w-3 h-3" />
+                                <span>Bet +{activeBet.payout_points}</span>
+                              </span>
+                            )
+                          }
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setBetTask(task)}
+                              className="py-1 px-2 rounded-lg bg-[#161b2e] hover:bg-amber-500/15 text-amber-300/80 hover:text-amber-300 border border-amber-500/25 text-[11px] font-bold transition flex items-center gap-1 active:scale-95"
+                              title="Stake points in a High-Stakes Boss Bet (1.5x payout)"
+                            >
+                              <Flame className="w-3 h-3" />
+                              <span>Bet</span>
+                            </button>
+                          )
+                        })()}
+                      </div>
 
                       <div className="flex items-center gap-1.5">
                         <button
@@ -868,6 +1082,32 @@ export function HomeView() {
             setTaskToDelete(null)
           }
         }}
+      />
+
+      {/* 10-Second AI Proof Check-In Modal */}
+      <ProofCheckInModal
+        isOpen={Boolean(proofTask)}
+        task={proofTask}
+        onClose={() => setProofTask(null)}
+        onConfirmComplete={async (proofNote) => {
+          if (proofTask) {
+            await executeCompleteTask(proofTask.id, proofNote)
+          }
+        }}
+      />
+
+      {/* High-Stakes Boss Bet Modal */}
+      <BossBetModal
+        isOpen={Boolean(betTask)}
+        task={betTask}
+        onClose={() => setBetTask(null)}
+      />
+
+      {/* 40/40 Daily Mystery Chest Modal */}
+      <MysteryChestModal
+        isOpen={Boolean(chestRewardModal)}
+        reward={chestRewardModal}
+        onClose={() => setChestRewardModal(null)}
       />
     </div>
   )

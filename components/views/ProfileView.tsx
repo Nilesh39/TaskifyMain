@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Database as DatabaseIcon,
   Loader2,
+  BookOpenCheck,
 } from 'lucide-react'
 import { Database } from '@/types/database.types'
 import { useTaskify } from '@/lib/taskify-context'
@@ -36,7 +37,7 @@ export function ProfileView({
   ledger,
   onSignOut,
 }: ProfileViewProps) {
-  const { addToast } = useTaskify()
+  const { addToast, gamification } = useTaskify()
   const [signingOut, setSigningOut] = useState(false)
   const [isPassbookOpen, setIsPassbookOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
@@ -318,6 +319,46 @@ export function ProfileView({
                 </div>
               )
             })}
+          </div>
+        )}
+      </div>
+
+      {/* 2B. Verified Wins & Proof Diary */}
+      <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-5 space-y-3 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BookOpenCheck className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-sm font-extrabold text-white">Verified Proof Diary</h3>
+          </div>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+            {gamification.proof_diary.length} Entries
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-400">
+          Your 10-second takeaways logged upon completing high-value Boss Quests.
+        </p>
+
+        {gamification.proof_diary.length === 0 ? (
+          <p className="text-xs text-slate-500 py-3 text-center border-t border-[#1e263d]">
+            Complete a 20+ pt quest with AI Proof Check-In to build your learning &amp; win log.
+          </p>
+        ) : (
+          <div className="space-y-2 border-t border-[#1e263d] pt-3 max-h-60 overflow-y-auto pr-1">
+            {gamification.proof_diary.slice(0, 8).map((item) => (
+              <div
+                key={item.id}
+                className="p-3 rounded-xl bg-[#0a0d16] border border-[#1a2238] space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-white truncate">{item.title}</span>
+                  <span className="text-[10px] font-mono text-amber-300 shrink-0">
+                    {item.date} • +{item.points}p
+                  </span>
+                </div>
+                <p className="text-[11px] text-emerald-200/90 leading-relaxed">{item.note}</p>
+              </div>
+            ))}
           </div>
         )}
       </div>

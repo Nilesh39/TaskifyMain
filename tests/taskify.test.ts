@@ -15,6 +15,11 @@ import {
   verifyGuardTokenHash,
 } from '../lib/guard.ts'
 import { evaluateGuardLockState } from '../lib/guard-shared.ts'
+import {
+  buildProofCheckInPrompt,
+  computeGhostRivalProgress,
+  evaluateOnTimeCombo,
+} from '../lib/gamification-shared.ts'
 
 test('timeToMinutes and minutesToTime round-trip and clamp safely', () => {
   assert.equal(timeToMinutes('09:30'), 570)
@@ -113,4 +118,68 @@ test('evaluateGuardLockState enforces pass_only and quota_or_pass rules', () => 
   )
   assert.equal(ANDROID_PACKAGE_REGEX.test('com.google.android.youtube'), true)
   assert.equal(ANDROID_PACKAGE_REGEX.test('not a package'), false)
+})
+
+test('evaluateOnTimeCombo awards 1.25x on 2nd and 1.5x on 3rd on-time quest, resets if late', () => {
+  const second = evaluateOnTimeCombo({
+    scheduledDate: '2026-12-08',
+    localToday: '2026-12-08',
+    startTime: '10:00',
+    endTime: '11:00',
+    currentTimeHHMM: '10:45',
+    prevComboDate: '2026-12-08',
+    prevComboCount: 1,
+    basePoints: 20,
+  })
+  assert.equal(second.onTime, true)
+  assert.equal(second.nextComboCount, 2)
+  assert.equal(second.multiplier, 1.25)
+  assert.equal(second.bonusPoints, 5)
+
+  const third = evaluateOnTimeCombo({
+    scheduledDate: '2026-12-08',
+    localToday: '2026-12-08',
+    startTime: '11:00',
+    endTime: '12:00',
+    currentTimeHHMM: '11:50',
+    prevComboDate: '2026-12-08',
+    prevComboCount: 2,
+    basePoints: 20,
+  })
+  assert.equal(third.nextComboCount, 3)
+  assert.equal(third.multiplier, 1.5)
+  assert.equal(third.bonusPoints, 10)
+
+  const late = evaluateOnTimeCombo({
+    scheduledDate: '2026-12-08',
+    localToday: '2026-12-08',
+    startTime: '09:00',
+    endTime: '10:00',
+    currentTimeHHMM: '12:00',
+    prevComboDate: '2026-12-08',
+    prevComboCount: 2,
+    basePoints: 20,
+  })
+  assert.equal(late.onTime, false)
+  assert.equal(late.nextComboCount, 0)
+  assert.equal(late.bonusPoints, 0)
+})
+
+test('computeGhostRivalProgress compares today against personal best day pace', () => {
+  const ghost = computeGhostRivalProgress({
+    dailyStats: [
+      { stat_date: '2026-12-05', points_earned: 60 },
+      { stat_date: '2026-12-08', points_earned: 45 },
+    ],
+    localToday: '2026-12-08',
+    currentMinutesOfDay: 15 * 60, // midpoint of 08:00..22:00 (50% -> 30 pts)
+  })
+  assert.equal(ghost.bestDate, '2026-12-05')
+  assert.equal(ghost.ghostTargetNow, 30)
+  assert.equal(ghost.status, 'ahead')
+  assert.equal(ghost.diff, 15)
+
+  const prompt = buildProofCheckInPrompt('Study PostgreSQL Indexes')
+  assert.ok(prompt.question.includes('PostgreSQL Indexes'))
+  assert.equal(prompt.quickChips.length, 3)
 })

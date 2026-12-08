@@ -26,6 +26,11 @@ import {
   loadStoredRestSession,
   saveStoredRestSession,
 } from '@/lib/rest-timer'
+import {
+  ActiveBossBet,
+  MysteryChestReward,
+  ProofDiaryEntry,
+} from '@/lib/gamification-shared'
 import { Database } from '@/types/database.types'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -60,6 +65,16 @@ export interface RestState {
   is_today_rest: boolean
 }
 
+export interface GamificationOverview {
+  combo_count: number
+  combo_multiplier: number
+  active_bets: ActiveBossBet[]
+  chest_ready: boolean
+  last_chest_date: string | null
+  last_chest_reward: MysteryChestReward | null
+  proof_diary: ProofDiaryEntry[]
+}
+
 interface TaskifyContextType {
   profile: Profile | null
   tasks: Task[]
@@ -90,7 +105,7 @@ interface TaskifyContextType {
     start_time?: string | null
     end_time?: string | null
   }) => Promise<void>
-  completeTask: (taskId: string) => Promise<void>
+  completeTask: (taskId: string, proofNote?: string) => Promise<void>
   updateTask: (
     taskId: string,
     data: {
@@ -115,6 +130,10 @@ interface TaskifyContextType {
   stopRestBreak: () => void
   buyStreakShield: () => Promise<void>
   activateRestDay: () => Promise<void>
+  gamification: GamificationOverview
+  refreshGamification: () => Promise<void>
+  placeBossBet: (taskId: string, stakePoints: number) => Promise<void>
+  openMysteryChest: () => Promise<MysteryChestReward>
 }
 
 const TaskifyContext = createContext<TaskifyContextType | undefined>(undefined)
@@ -184,6 +203,15 @@ export function TaskifyProvider({
     shield_cost: 30,
     free_weekly_available: true,
     is_today_rest: false,
+  })
+  const [gamification, setGamification] = useState<GamificationOverview>({
+    combo_count: 0,
+    combo_multiplier: 1,
+    active_bets: [],
+    chest_ready: false,
+    last_chest_date: null,
+    last_chest_reward: null,
+    proof_diary: [],
   })
 
   // Server time offset tracking & stable refs to avoid effect re-fetch loops
@@ -347,6 +375,34 @@ export function TaskifyProvider({
     }
   }, [])
 
+  const refreshGamification = useCallback(async () => {
+    try {
+      const now = new Date()
+      const today = getLocalTodayDateString()
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`
+      const res = await fetch(
+        `/api/gamification?local_date=${today}&current_time=${hhmm}`,
+        { cache: 'no-store' }
+      )
+      if (res.ok) {
+        const json = await res.json()
+        setGamification({
+          combo_count: Number(json.combo_count ?? 0),
+          combo_multiplier: Number(json.combo_multiplier ?? 1),
+          active_bets: Array.isArray(json.active_bets) ? json.active_bets : [],
+          chest_ready: Boolean(json.chest_ready),
+          last_chest_date: json.last_chest_date || null,
+          last_chest_reward: json.last_chest_reward || null,
+          proof_diary: Array.isArray(json.proof_diary) ? json.proof_diary : [],
+        })
+      }
+    } catch {
+      // Ignore background gamification sync error
+    }
+  }, [])
+
   // Initial mount: SSR already loaded profile/tasks/stats/inventory/ledger;
   // only sync active timer if a session is running, or fetch if SSR didn't provide data.
   useEffect(() => {
@@ -354,6 +410,7 @@ export function TaskifyProvider({
     void Promise.resolve().then(() => {
       if (!active) return
       void refreshRestState()
+      void refreshGamification()
       if (!hasInitialSSRDataRef.current) {
         void refreshData()
       } else if (activeSessionRef.current?.status === 'running') {
@@ -363,7 +420,7 @@ export function TaskifyProvider({
     return () => {
       active = false
     }
-  }, [refreshData, syncActiveSession, refreshRestState])
+  }, [refreshData, syncActiveSession, refreshRestState, refreshGamification])
 
   // Midnight local date rollover check (auto-unlocks future quests at 12:00 AM without refresh)
   useEffect(() => {
@@ -912,8 +969,12 @@ export function TaskifyProvider({
     await syncAndBroadcast()
   }
 
-  const completeTask = async (taskId: string) => {
+  const completeTask = async (taskId: string, proofNote?: string) => {
     const localToday = getLocalTodayDateString()
+    const now = new Date()
+    const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`
     // Optimistic UI update
     const targetTask = tasks.find((t) => t.id === taskId)
     setTasks((prev) =>
@@ -955,7 +1016,11 @@ export function TaskifyProvider({
       const res = await fetch(`/api/tasks/${taskId}/complete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stat_date: localToday }),
+        body: JSON.stringify({
+          stat_date: localToday,
+          current_time: currentHHMM,
+          proof_note: proofNote?.trim() || undefined,
+        }),
       })
 
       const json = await res.json()
@@ -966,29 +1031,36 @@ export function TaskifyProvider({
 
       const prevTodayPoints = dailyStats.find((s) => s.stat_date === localToday)?.points_earned ?? 0
       const crossedTarget = prevTodayPoints < 40 && Boolean(json.daily_target_met)
+      const comboBonus = Number(json.combo_bonus_points ?? 0)
+      const comboMult = Number(json.combo_multiplier ?? 1)
+      const betWon = json.bet_outcome?.status === 'won' ? Number(json.bet_outcome.payout ?? 0) : 0
+      const extraParts: string[] = []
+      if (comboBonus > 0) extraParts.push(`+${comboBonus} Combo (${comboMult}x)`)
+      if (betWon > 0) extraParts.push(`+${betWon} Boss Bet WON!`)
+      const extraSummary = extraParts.length > 0 ? ` (${extraParts.join(' • ')})` : ''
 
       if (crossedTarget) {
         triggerHaptic([35, 60, 35, 60, 80])
         playChime('milestone')
         addToast({
-          title: 'Daily 40-Pt Quota Unlocked! ⚡',
-          message: `+${json.points_awarded} pts verified! Energy bar is now SUCCESSFUL (100%).`,
+          title: 'Daily 40-Pt Quota & Mystery Chest Unlocked! 🎁',
+          message: `+${json.points_awarded} pts verified${extraSummary}. Open your Daily Loot Chest!`,
           type: 'success',
         })
         void sendLiveNotification('Daily 40-Pt Quota Unlocked! ⚡', {
-          body: `Energy bar is 100% SUCCESSFUL (+${json.points_awarded} pts verified). Reward Store passes unlocked!`,
+          body: `Energy bar is 100% SUCCESSFUL (+${json.points_awarded} pts)! Mystery Chest ready in Taskify.`,
           tag: `quota-unlocked-${localToday}`,
         })
       } else {
         triggerHaptic([20, 40, 20])
         addToast({
-          title: 'Quest Completed! 🎉',
-          message: `+${json.points_awarded} pts verified and credited to your wallet.`,
+          title: betWon > 0 ? 'Quest & Boss Bet Won! 🔥' : 'Quest Completed! 🎉',
+          message: `+${json.points_awarded} pts verified${extraSummary}.`,
           type: 'success',
         })
       }
 
-      await syncAndBroadcast()
+      await Promise.all([syncAndBroadcast(), refreshGamification()])
     } catch (err: unknown) {
       await refreshData({ silent: true })
       const message = err instanceof Error ? err.message : 'Error completing quest'
@@ -1236,6 +1308,54 @@ export function TaskifyProvider({
     await Promise.all([syncAndBroadcast(), refreshRestState()])
   }
 
+  const placeBossBet = async (taskId: string, stakePoints: number) => {
+    const now = new Date()
+    const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`
+    const res = await fetch('/api/gamification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'place_bet',
+        task_id: taskId,
+        stake_points: stakePoints,
+        local_date: getLocalTodayDateString(),
+        current_time: currentHHMM,
+      }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to place Boss Bet')
+    }
+    triggerHaptic([25, 45, 25])
+    addToast({
+      title: 'Boss Bet Locked In! 🔥',
+      message: `Staked ${stakePoints} pts — finish before ${json.bet.deadline_time} to win +${json.bet.payout_points} pts!`,
+      type: 'warning',
+    })
+    await Promise.all([syncAndBroadcast(), refreshGamification()])
+  }
+
+  const openMysteryChest = async (): Promise<MysteryChestReward> => {
+    const res = await fetch('/api/gamification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'open_chest',
+        local_date: getLocalTodayDateString(),
+      }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Could not open Mystery Chest')
+    }
+    playChime('milestone')
+    triggerHaptic([35, 50, 35, 70])
+    await Promise.all([syncAndBroadcast(), refreshRestState(), refreshGamification()])
+    return json.reward as MysteryChestReward
+  }
+
   // Today's Stats (uses reactive localToday so midnight rollover updates live)
   const todayStats = dailyStats.find((s) => s.stat_date === localToday) || null
   const isSessionRunning = Boolean(activeSession && activeSession.status === 'running')
@@ -1282,6 +1402,10 @@ export function TaskifyProvider({
         stopRestBreak,
         buyStreakShield,
         activateRestDay,
+        gamification,
+        refreshGamification,
+        placeBossBet,
+        openMysteryChest,
       }}
     >
       {children}
