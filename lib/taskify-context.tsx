@@ -11,6 +11,14 @@ import React, {
 } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { playChime, triggerHaptic } from '@/lib/sound'
+import {
+  getNotificationPermissionState,
+  loadNotifiedKeysForDate,
+  needsIosHomeScreenInstall,
+  NotificationPermissionState,
+  persistNotifiedKeyForDate,
+  sendLiveNotification,
+} from '@/lib/notifications'
 import { Database } from '@/types/database.types'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -51,7 +59,10 @@ interface TaskifyContextType {
   dataVersion: number
   liveStatus: 'live' | 'syncing' | 'offline'
   notificationsEnabled: boolean
+  notificationPermission: NotificationPermissionState
+  needsIosInstallForAlerts: boolean
   toggleNotifications: () => Promise<boolean>
+  sendTestNotification: () => Promise<boolean>
   addToast: (toast: Omit<Toast, 'id'>) => void
   removeToast: (id: string) => void
   refreshData: () => Promise<void>
@@ -133,6 +144,9 @@ export function TaskifyProvider({
   })
   const [toasts, setToasts] = useState<Toast[]>([])
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(false)
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermissionState>('default')
+  const [needsIosInstallForAlerts, setNeedsIosInstallForAlerts] = useState<boolean>(false)
   const [localToday, setLocalToday] = useState<string>(getLocalTodayDateString)
   const [dataVersion, setDataVersion] = useState<number>(0)
   const [liveStatus, setLiveStatus] = useState<'live' | 'syncing' | 'offline'>('live')
@@ -140,6 +154,8 @@ export function TaskifyProvider({
   // Server time offset tracking & stable refs to avoid effect re-fetch loops
   const serverOffsetMsRef = useRef<number>(0)
   const notifiedTasksRef = useRef<Set<string>>(new Set())
+  const notifiedTasksDateRef = useRef<string>('')
+  const notifiedSessionKeysRef = useRef<Set<string>>(new Set())
   const activeSessionRef = useRef<ActiveSession | null>(initialActiveSession)
   activeSessionRef.current = activeSession
   const hasInitialSSRDataRef = useRef<boolean>(Boolean(initialProfile))
@@ -186,21 +202,17 @@ export function TaskifyProvider({
       } else {
         if (activeSessionRef.current) {
           playChime('session-end')
+          triggerHaptic([40, 60, 40])
           addToast({
             title: 'Session Concluded',
             message: 'Your gaming pass has ended. Complete quests to unlock more time!',
             type: 'info',
           })
-          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-            try {
-              new Notification('Gaming Pass Concluded | Taskify', {
-                body: 'Your active pass has ended. Time to get back to focus!',
-                icon: '/favicon.ico',
-              })
-            } catch {
-              // Ignore notification fallback errors
-            }
-          }
+          void sendLiveNotification('Gaming Pass Concluded | Taskify', {
+            body: 'Your active pass has ended. Time to get back to focus!',
+            tag: `session-ended-${activeSessionRef.current.id}`,
+            requireInteraction: true,
+          })
         }
         setActiveSession(null)
         setRemainingSeconds(0)
@@ -460,6 +472,39 @@ export function TaskifyProvider({
 
       setRemainingSeconds(diffSecs)
 
+      if (diffSecs === 300 || (diffSecs < 300 && diffSecs > 240)) {
+        const warn5Key = `warn5_${activeSession.id}`
+        if (!notifiedSessionKeysRef.current.has(warn5Key)) {
+          notifiedSessionKeysRef.current.add(warn5Key)
+          playChime('alert')
+          addToast({
+            title: '5 Minutes Remaining',
+            message: 'Your active gaming pass wraps up in 5 minutes.',
+            type: 'warning',
+          })
+          void sendLiveNotification('5 Minutes Left on Gaming Pass', {
+            body: 'Wrap up soon or Top-Up in Taskify.',
+            tag: warn5Key,
+          })
+        }
+      } else if (diffSecs === 60 || (diffSecs < 60 && diffSecs > 15)) {
+        const warn1Key = `warn1_${activeSession.id}`
+        if (!notifiedSessionKeysRef.current.has(warn1Key)) {
+          notifiedSessionKeysRef.current.add(warn1Key)
+          playChime('alert')
+          triggerHaptic([30, 40, 30])
+          addToast({
+            title: '1 Minute Remaining!',
+            message: 'Your gaming pass ends in under 60 seconds.',
+            type: 'warning',
+          })
+          void sendLiveNotification('1 Minute Left on Gaming Pass', {
+            body: 'Your pass ends in 60 seconds. Get ready to lock back in!',
+            tag: warn1Key,
+          })
+        }
+      }
+
       if (diffSecs <= 0) {
         syncActiveSession()
       }
@@ -490,47 +535,119 @@ export function TaskifyProvider({
     }
   }, [syncActiveSession, refreshData])
 
-  // Web Notifications Permission & Local Reminder Scheduler
+  // Web Notifications Permission & Service Worker Live Alert Sync (Laptop + Mobile)
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      setNotificationsEnabled(Notification.permission === 'granted')
+    if (typeof window === 'undefined') return
+
+    const syncPermissionState = () => {
+      const perm = getNotificationPermissionState()
+      setNotificationPermission(perm)
+      setNotificationsEnabled(perm === 'granted')
+      setNeedsIosInstallForAlerts(needsIosHomeScreenInstall())
     }
+
+    syncPermissionState()
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {})
+    }
+
+    window.addEventListener('focus', syncPermissionState)
+    return () => window.removeEventListener('focus', syncPermissionState)
   }, [])
 
+  const sendTestNotification = useCallback(async (): Promise<boolean> => {
+    if (getNotificationPermissionState() !== 'granted') {
+      addToast({
+        title: 'Enable Alerts First',
+        message: 'Grant notification permission so Taskify can push live alerts to this device.',
+        type: 'warning',
+      })
+      return false
+    }
+
+    playChime('alert')
+    triggerHaptic([25, 40, 25])
+    const delivered = await sendLiveNotification('Taskify Live Alerts Active! ⚡', {
+      body: 'Laptop & mobile notifications are armed for quest start/end times and timers.',
+      tag: 'taskify-test-alert',
+      renotify: true,
+    })
+
+    if (delivered) {
+      addToast({
+        title: 'Live Alert Dispatched',
+        message: 'Check your device notification tray to confirm delivery.',
+        type: 'success',
+      })
+    } else {
+      addToast({
+        title: 'In-App Alerts Active',
+        message: 'System notification blocked by OS focus mode; in-app chimes and toasts remain active.',
+        type: 'info',
+      })
+    }
+    return delivered
+  }, [addToast])
+
   const toggleNotifications = async (): Promise<boolean> => {
+    if (needsIosHomeScreenInstall()) {
+      setNeedsIosInstallForAlerts(true)
+      addToast({
+        title: 'Install PWA on iPhone/iPad',
+        message: 'Tap Share → "Add to Home Screen", then open Taskify from your Home Screen to enable mobile alerts.',
+        type: 'warning',
+      })
+      return false
+    }
+
     if (typeof window === 'undefined' || !('Notification' in window)) {
+      setNotificationPermission('unsupported')
       addToast({
         title: 'Notifications Unsupported',
-        message: 'Your browser does not support the Web Notification API.',
+        message: 'This browser does not support Web Notifications. In-app audio & toasts are active.',
         type: 'warning',
       })
       return false
     }
 
     if (Notification.permission === 'granted') {
-      addToast({
-        title: 'Notifications Active',
-        message: 'Web notifications are already enabled for Taskify.',
-        type: 'info',
-      })
+      setNotificationPermission('granted')
       setNotificationsEnabled(true)
+      await sendTestNotification()
       return true
+    }
+
+    if (Notification.permission === 'denied') {
+      setNotificationPermission('denied')
+      setNotificationsEnabled(false)
+      addToast({
+        title: 'Notifications Blocked in Browser',
+        message: 'Click the lock/settings icon in your browser address bar and allow Notifications for Taskify.',
+        type: 'warning',
+      })
+      return false
     }
 
     try {
       const permission = await Notification.requestPermission()
       const granted = permission === 'granted'
+      setNotificationPermission(permission)
       setNotificationsEnabled(granted)
       if (granted) {
+        await sendLiveNotification('Taskify Alerts Armed! 🔔', {
+          body: 'You will receive live reminders 5m before quests, at start/end times, and when passes finish.',
+          tag: 'taskify-welcome-alert',
+        })
         addToast({
-          title: 'Reminders Activated',
-          message: 'Taskify will notify you when scheduled quests start or conclude.',
+          title: 'Live Notifications Enabled',
+          message: 'Armed for quest heads-up, start/end blocks, and pass timers on this device.',
           type: 'success',
         })
       } else {
         addToast({
-          title: 'Permission Denied',
-          message: 'Notifications were blocked. In-app toasts will be used instead.',
+          title: 'Permission Not Granted',
+          message: 'Notifications were declined. In-app chimes & toasts will be used while open.',
           type: 'warning',
         })
       }
@@ -540,63 +657,104 @@ export function TaskifyProvider({
     }
   }
 
-  // Schedule task reminders based on local start_time & end_time
+  // Schedule task reminders based on local start_time & end_time with 5-min heads-up + background wake catch-up
   useEffect(() => {
-    const todayStr = getLocalTodayDateString()
-    const todayActiveTasks = tasks.filter(
-      (t) => t.scheduled_date === todayStr && t.status === 'active'
-    )
+    const evaluateDueReminders = () => {
+      const todayStr = getLocalTodayDateString()
+      if (notifiedTasksDateRef.current !== todayStr) {
+        notifiedTasksDateRef.current = todayStr
+        notifiedTasksRef.current = loadNotifiedKeysForDate(todayStr)
+      }
 
-    const checkInterval = setInterval(() => {
+      const todayActiveTasks = tasks.filter(
+        (t) => t.scheduled_date === todayStr && t.status === 'active'
+      )
+      if (todayActiveTasks.length === 0) return
+
       const now = new Date()
-      const currentHours = String(now.getHours()).padStart(2, '0')
-      const currentMinutes = String(now.getMinutes()).padStart(2, '0')
-      const currentTimeStr = `${currentHours}:${currentMinutes}`
+      const nowMinutes = now.getHours() * 60 + now.getMinutes()
 
-      const triggerReminder = (title: string, body: string) => {
+      const parseMinutes = (timeStr: string): number | null => {
+        const [h, m] = timeStr.slice(0, 5).split(':').map(Number)
+        if (isNaN(h) || isNaN(m)) return null
+        return h * 60 + m
+      }
+
+      const triggerReminder = (title: string, body: string, tag: string) => {
         playChime('alert')
-        if (notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification(title, {
-              body,
-              icon: '/favicon.ico',
-            })
-            return
-          } catch {
-            // Fall through to in-app toast
-          }
-        }
+        triggerHaptic([30, 50, 30])
         addToast({ title, message: body, type: 'info' })
+        if (notificationsEnabled && getNotificationPermissionState() === 'granted') {
+          void sendLiveNotification(title, { body, tag })
+        }
       }
 
       todayActiveTasks.forEach((task) => {
         if (task.start_time) {
           const startTimeStr = task.start_time.slice(0, 5)
-          const startKey = `start_${task.id}_${startTimeStr}`
-          if (currentTimeStr === startTimeStr && !notifiedTasksRef.current.has(startKey)) {
-            notifiedTasksRef.current.add(startKey)
-            triggerReminder(
-              `Quest Starting: ${task.title}`,
-              `Scheduled for ${startTimeStr}. Complete it to earn +${task.points} pts!`
-            )
+          const startMins = parseMinutes(startTimeStr)
+          if (startMins !== null) {
+            // 5-minute heads-up alert (between 5m and 1m before start)
+            const preDiff = startMins - nowMinutes
+            const preKey = `pre_${task.id}_${startTimeStr}`
+            if (preDiff > 0 && preDiff <= 5 && !notifiedTasksRef.current.has(preKey)) {
+              persistNotifiedKeyForDate(todayStr, preKey, notifiedTasksRef.current)
+              triggerReminder(
+                `Starting in ${preDiff}m: ${task.title}`,
+                `Focus block begins at ${startTimeStr} (+${task.points} pts).`,
+                preKey
+              )
+            }
+
+            // Start time alert (with 5-min catch-up grace window for sleeping mobile/background tabs)
+            const startDelay = nowMinutes - startMins
+            const startKey = `start_${task.id}_${startTimeStr}`
+            if (startDelay >= 0 && startDelay <= 5 && !notifiedTasksRef.current.has(startKey)) {
+              persistNotifiedKeyForDate(todayStr, startKey, notifiedTasksRef.current)
+              triggerReminder(
+                `Quest Starting: ${task.title}`,
+                `Scheduled for ${startTimeStr}. Lock in to earn +${task.points} pts!`,
+                startKey
+              )
+            }
           }
         }
 
         if (task.end_time) {
           const endTimeStr = task.end_time.slice(0, 5)
-          const endKey = `end_${task.id}_${endTimeStr}`
-          if (currentTimeStr === endTimeStr && !notifiedTasksRef.current.has(endKey)) {
-            notifiedTasksRef.current.add(endKey)
-            triggerReminder(
-              `Quest Time Up: ${task.title}`,
-              `Focus block ended at ${endTimeStr}. Mark complete to claim +${task.points} pts!`
-            )
+          const endMins = parseMinutes(endTimeStr)
+          if (endMins !== null) {
+            const endDelay = nowMinutes - endMins
+            const endKey = `end_${task.id}_${endTimeStr}`
+            if (endDelay >= 0 && endDelay <= 5 && !notifiedTasksRef.current.has(endKey)) {
+              persistNotifiedKeyForDate(todayStr, endKey, notifiedTasksRef.current)
+              triggerReminder(
+                `Quest Time Up: ${task.title}`,
+                `Focus block ended at ${endTimeStr}. Mark complete to claim +${task.points} pts!`,
+                endKey
+              )
+            }
           }
         }
       })
-    }, 20000)
+    }
 
-    return () => clearInterval(checkInterval)
+    evaluateDueReminders()
+    const checkInterval = setInterval(evaluateDueReminders, 10000)
+
+    const onWake = () => {
+      if (document.visibilityState === 'visible') {
+        evaluateDueReminders()
+      }
+    }
+    document.addEventListener('visibilitychange', onWake)
+    window.addEventListener('focus', evaluateDueReminders)
+
+    return () => {
+      clearInterval(checkInterval)
+      document.removeEventListener('visibilitychange', onWake)
+      window.removeEventListener('focus', evaluateDueReminders)
+    }
   }, [tasks, notificationsEnabled, addToast])
 
   // 1. Task Operations
@@ -701,6 +859,10 @@ export function TaskifyProvider({
           title: 'Daily 40-Pt Quota Unlocked! ⚡',
           message: `+${json.points_awarded} pts verified! Energy bar is now SUCCESSFUL (100%).`,
           type: 'success',
+        })
+        void sendLiveNotification('Daily 40-Pt Quota Unlocked! ⚡', {
+          body: `Energy bar is 100% SUCCESSFUL (+${json.points_awarded} pts verified). Reward Store passes unlocked!`,
+          tag: `quota-unlocked-${localToday}`,
         })
       } else {
         triggerHaptic([20, 40, 20])
@@ -909,7 +1071,10 @@ export function TaskifyProvider({
         dataVersion,
         liveStatus,
         notificationsEnabled,
+        notificationPermission,
+        needsIosInstallForAlerts,
         toggleNotifications,
+        sendTestNotification,
         addToast,
         removeToast,
         refreshData,

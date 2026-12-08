@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Database } from '@/types/database.types'
 import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
+import { estimateFairPoints } from '@/lib/ai-scheduling'
 import {
   X,
   Sparkles,
@@ -13,6 +14,7 @@ import {
   Zap,
   CheckCircle2,
   Timer,
+  Wand2,
 } from 'lucide-react'
 
 type Task = Database['public']['Tables']['tasks']['Row']
@@ -78,6 +80,9 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
   const [endTime, setEndTime] = useState<string>('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [magicInput, setMagicInput] = useState('')
+  const [magicLoading, setMagicLoading] = useState(false)
+  const [magicNote, setMagicNote] = useState<string | null>(null)
 
   const isEditing = Boolean(taskToEdit)
   const isCompleted = taskToEdit?.status === 'completed'
@@ -100,6 +105,8 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
       setStartTime(defaults.start)
       setEndTime(defaults.end)
     }
+    setMagicInput('')
+    setMagicNote(null)
     setError(null)
   }, [taskToEdit, isOpen, defaultDate])
 
@@ -110,6 +117,55 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
     if ([sh, sm, eh, em].some(isNaN)) return null
     return eh * 60 + em - (sh * 60 + sm)
   }, [startTime, endTime])
+
+  const fairEstimate = useMemo(
+    () => estimateFairPoints(durationMinutes, title),
+    [durationMinutes, title]
+  )
+
+  const handleMagicParse = async () => {
+    if (!magicInput.trim() || magicLoading) return
+    setMagicLoading(true)
+    setError(null)
+    setMagicNote(null)
+
+    try {
+      const now = new Date()
+      const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`
+      const res = await fetch('/api/ai/parse-quest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: magicInput.trim(),
+          local_date: getLocalTodayDateString(),
+          current_time: currentHHMM,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        throw new Error(json.error || 'Could not parse quest text')
+      }
+
+      if (json.quest) {
+        setTitle(json.quest.title || '')
+        setPoints(json.quest.points || 15)
+        setScheduledDate(json.quest.scheduled_date || getLocalTodayDateString())
+        setStartTime(json.quest.start_time || '09:00')
+        setEndTime(json.quest.end_time || '09:30')
+        setMagicNote(
+          `${json.quest.confidence_note || 'Auto-filled'} (${
+            json.source === 'gemini' ? 'Gemini' : 'Smart Parser'
+          })`
+        )
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Magic Fill failed')
+    } finally {
+      setMagicLoading(false)
+    }
+  }
 
   if (!isOpen) return null
 
@@ -236,6 +292,44 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
             </div>
           )}
 
+          {!isEditing && (
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-purple-950/40 via-[#121629] to-indigo-950/40 border border-purple-500/30 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-purple-200 flex items-center gap-1.5 uppercase tracking-wider">
+                  <Wand2 className="w-3.5 h-3.5 text-amber-300" />
+                  <span>AI Magic Fill</span>
+                </span>
+                <span className="text-[10px] text-slate-400">Type naturally to auto-fill</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={magicInput}
+                  onChange={(e) => setMagicInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleMagicParse()
+                    }
+                  }}
+                  placeholder="e.g. Revise System Design tomorrow 4pm for 45m"
+                  className="flex-1 bg-[#090b10] border border-[#232b45] focus:border-purple-500 text-xs text-white rounded-xl px-3 py-2 outline-none placeholder:text-slate-600"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleMagicParse()}
+                  disabled={magicLoading || magicInput.trim().length < 3}
+                  className="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition disabled:opacity-50 shrink-0"
+                >
+                  {magicLoading ? '...' : 'Fill'}
+                </button>
+              </div>
+              {magicNote && (
+                <p className="text-[10px] text-emerald-300 font-medium">{magicNote}</p>
+              )}
+            </div>
+          )}
+
           {/* 1. Quest Title */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -314,6 +408,31 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
                 )
               })}
             </div>
+
+            {durationMinutes !== null && durationMinutes > 0 && (
+              <div
+                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] ${
+                  points > fairEstimate.max
+                    ? 'bg-amber-950/40 border-amber-500/35 text-amber-200'
+                    : 'bg-[#0b0e17] border-[#1e263d] text-slate-400'
+                }`}
+              >
+                <span>
+                  {points > fairEstimate.max
+                    ? `High reward for ${durationMinutes}m — fair guide is ~${fairEstimate.recommended} pts`
+                    : `Effort guide for ${durationMinutes}m: ~${fairEstimate.recommended} pts (${fairEstimate.label})`}
+                </span>
+                {points !== fairEstimate.recommended && (
+                  <button
+                    type="button"
+                    onClick={() => setPoints(fairEstimate.recommended)}
+                    className="px-2 py-0.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 font-bold shrink-0 transition"
+                  >
+                    Use +{fairEstimate.recommended}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 3. Scheduled Date + Quick Chips */}

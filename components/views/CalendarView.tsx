@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
 import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
+import { AiTaskSuggester } from '@/components/ai/AiTaskSuggester'
 
 type Task = Database['public']['Tables']['tasks']['Row']
 
@@ -34,7 +35,19 @@ function getNextDayString(dateStr: string): string {
 }
 
 export function CalendarView() {
-  const { tasks, localToday, createTask, completeTask, deleteTask, notificationsEnabled, toggleNotifications, addToast } = useTaskify()
+  const {
+    tasks,
+    localToday,
+    createTask,
+    completeTask,
+    deleteTask,
+    notificationsEnabled,
+    notificationPermission,
+    needsIosInstallForAlerts,
+    toggleNotifications,
+    sendTestNotification,
+    addToast,
+  } = useTaskify()
 
   const [selectedDate, setSelectedDate] = useState<string>(localToday)
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
@@ -249,51 +262,77 @@ export function CalendarView() {
         {/* Right on Laptop / Stacked on Mobile: Notifications + Timeline */}
         <div className="order-1 lg:order-2 lg:col-span-5 space-y-5">
           {/* Web Notifications Permission Card & Toggle */}
-          <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-lg">
-            <div className="flex items-center gap-3">
-              <div
-                className={`p-2.5 rounded-xl border ${
-                  notificationsEnabled
-                    ? 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
-                    : 'bg-slate-800 border-slate-700 text-slate-400'
-                }`}
-              >
-                {notificationsEnabled ? <Bell className="w-5 h-5 animate-pulse" /> : <BellOff className="w-5 h-5" />}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                    Quest Start/End Reminders
-                  </h3>
-                  <span
-                    className={`text-[9px] font-bold px-2 py-0.2 rounded-full uppercase border ${
-                      notificationsEnabled
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                        : 'bg-slate-800 text-slate-400 border-slate-700'
-                    }`}
-                  >
-                    {notificationsEnabled ? 'Enabled' : 'Disabled'}
-                  </span>
+          <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-4 flex flex-col gap-3 shadow-lg">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`p-2.5 rounded-xl border ${
+                    notificationsEnabled
+                      ? 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
+                      : notificationPermission === 'denied'
+                      ? 'bg-red-500/10 border-red-500/20 text-red-400'
+                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {notificationsEnabled ? <Bell className="w-5 h-5 animate-pulse" /> : <BellOff className="w-5 h-5" />}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  {notificationsEnabled
-                    ? 'Web Notification API active. Alerts trigger when quest start times arrive.'
-                    : 'Turn on notifications to receive time block reminders while app is open.'}
-                </p>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                      Live Laptop &amp; Mobile Alerts
+                    </h3>
+                    <span
+                      className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border ${
+                        notificationsEnabled
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : notificationPermission === 'denied'
+                          ? 'bg-red-500/20 text-red-300 border-red-500/30'
+                          : 'bg-slate-800 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {notificationsEnabled
+                        ? 'Active'
+                        : notificationPermission === 'denied'
+                        ? 'Blocked'
+                        : 'Disabled'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {needsIosInstallForAlerts
+                      ? 'On iPhone/iPad, tap Share → "Add to Home Screen" first to unlock mobile push alerts.'
+                      : notificationPermission === 'denied'
+                      ? 'Blocked in browser settings. Allow Notifications in your address bar site settings.'
+                      : notificationsEnabled
+                      ? 'Service Worker alerts armed: 5m heads-up, start/end blocks & pass timer warnings.'
+                      : 'Enable live alerts for quest start/end reminders and gaming pass warnings.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {notificationsEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => void sendTestNotification()}
+                    className="py-2 px-3 rounded-xl text-xs font-bold bg-[#181d2c] hover:bg-[#20273c] text-emerald-300 border border-emerald-500/30 transition active:scale-95"
+                  >
+                    Test Alert
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void toggleNotifications()}
+                  className={`py-2 px-3.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                    notificationsEnabled
+                      ? 'bg-[#181d2c] text-cyan-300 border border-[#232b40] hover:bg-[#20273c]'
+                      : 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-600/20 active:scale-95'
+                  }`}
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>{notificationsEnabled ? 'Active' : 'Enable'}</span>
+                </button>
               </div>
             </div>
-
-            <button
-              onClick={() => toggleNotifications()}
-              className={`py-2 px-3.5 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
-                notificationsEnabled
-                  ? 'bg-[#181d2c] text-cyan-300 border border-[#232b40] hover:bg-[#20273c]'
-                  : 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-600/20 active:scale-95'
-              }`}
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span>{notificationsEnabled ? 'Active' : 'Enable'}</span>
-            </button>
           </div>
 
           {/* Future Scheduling Rules Notice */}
@@ -305,6 +344,13 @@ export function CalendarView() {
               </div>
             </div>
           )}
+
+          {/* AI Multi-Day Sprint Planner anchored to Selected Calendar Date */}
+          <AiTaskSuggester
+            defaultMode="sprint"
+            anchorDate={selectedDate}
+            titleLabel="AI Multi-Day Sprint Planner"
+          />
 
           {/* Quests Scheduled for Selected Date */}
           <div className="space-y-3">

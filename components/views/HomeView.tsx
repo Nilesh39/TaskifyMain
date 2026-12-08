@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react'
 import { Database } from '@/types/database.types'
 import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
 import { playChime, triggerHaptic } from '@/lib/sound'
+import { sendLiveNotification } from '@/lib/notifications'
 import { 
   Trophy, 
   Flame, 
@@ -77,32 +78,39 @@ export function HomeView() {
   const [focusTotalSeconds, setFocusTotalSeconds] = useState(0)
   const [focusSecondsLeft, setFocusSecondsLeft] = useState(0)
   const [focusPaused, setFocusPaused] = useState(false)
+  const focusCompletedNotifiedRef = React.useRef<string | null>(null)
 
   useEffect(() => {
-    if (!focusTask || focusPaused) return
+    if (!focusTask || focusPaused || focusSecondsLeft <= 0) return
 
     const timer = setInterval(() => {
-      setFocusSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          playChime('session-end')
-          triggerHaptic([40, 60, 40])
-          addToast({
-            title: 'Focus Block Complete! 🎯',
-            message: `"${focusTask.title}" timer finished. Tap Done to claim +${focusTask.points} pts!`,
-            type: 'success',
-          })
-          return 0
-        }
-        return prev - 1
-      })
+      setFocusSecondsLeft((prev) => Math.max(0, prev - 1))
     }, 1000)
 
     return () => clearInterval(timer)
-  }, [focusTask, focusPaused, addToast])
+  }, [focusTask, focusPaused, focusSecondsLeft])
+
+  useEffect(() => {
+    if (!focusTask || focusTotalSeconds <= 0 || focusSecondsLeft > 0) return
+    if (focusCompletedNotifiedRef.current === focusTask.id) return
+    focusCompletedNotifiedRef.current = focusTask.id
+
+    playChime('session-end')
+    triggerHaptic([40, 60, 40])
+    addToast({
+      title: 'Focus Block Complete! 🎯',
+      message: `"${focusTask.title}" timer finished. Tap Done to claim +${focusTask.points} pts!`,
+      type: 'success',
+    })
+    void sendLiveNotification(`Focus Complete: ${focusTask.title}`, {
+      body: `Tap Done in Taskify to claim +${focusTask.points} pts!`,
+      tag: `focus-done-${focusTask.id}`,
+    })
+  }, [focusTask, focusTotalSeconds, focusSecondsLeft, addToast])
 
   const startFocusSession = (task: Task) => {
     const mins = getQuestFocusMinutes(task)
+    focusCompletedNotifiedRef.current = null
     setFocusTask(task)
     setFocusTotalSeconds(mins * 60)
     setFocusSecondsLeft(mins * 60)

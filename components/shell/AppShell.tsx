@@ -16,7 +16,7 @@ import { LockingAppsView } from '../views/LockingAppsView'
 import { ProfileView } from '../views/ProfileView'
 import { ActiveTimerWidget } from '../timer/ActiveTimerWidget'
 import { ToastContainer } from '../notifications/ToastContainer'
-import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff } from 'lucide-react'
+import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff, Bell, BellOff } from 'lucide-react'
 import { TaskModal } from '../modals/TaskModal'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -66,7 +66,21 @@ const TAB_META: Record<NavTab, { title: string; subtitle: string }> = {
 function InnerAppShell() {
   const router = useRouter()
   const supabase = createClient()
-  const { profile, inventory, tasks, dailyStats, todayStats, ledger, userEmail, localToday, liveStatus, addToast } = useTaskify()
+  const {
+    profile,
+    inventory,
+    tasks,
+    dailyStats,
+    todayStats,
+    ledger,
+    userEmail,
+    localToday,
+    liveStatus,
+    notificationsEnabled,
+    notificationPermission,
+    toggleNotifications,
+    addToast,
+  } = useTaskify()
   const { canPromptInstall, isInstalled, isIos, triggerInstall } = usePwaInstall()
 
   const [activeTab, setActiveTab] = useState<NavTab>('home')
@@ -174,7 +188,33 @@ function InnerAppShell() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void toggleNotifications()}
+                  className={`p-2 rounded-xl border transition active:scale-95 ${
+                    notificationsEnabled
+                      ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+                      : notificationPermission === 'denied'
+                      ? 'bg-red-950/40 border-red-500/30 text-red-300'
+                      : 'bg-[#121624] border-[#1e263d] text-slate-300 hover:text-cyan-300'
+                  }`}
+                  title={
+                    notificationsEnabled
+                      ? 'Live Alerts Active (Tap to test)'
+                      : notificationPermission === 'denied'
+                      ? 'Alerts Blocked in Browser'
+                      : 'Enable Live Mobile & Laptop Alerts'
+                  }
+                  aria-label="Toggle live notifications"
+                >
+                  {notificationsEnabled ? (
+                    <Bell className="w-4 h-4 animate-pulse" />
+                  ) : (
+                    <BellOff className="w-4 h-4" />
+                  )}
+                </button>
+
                 <button
                   onClick={() => setActiveTab('store')}
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition active:scale-95 group"
@@ -229,6 +269,36 @@ function InnerAppShell() {
                   {liveStatus === 'offline' ? 'Offline' : liveStatus === 'syncing' ? 'Syncing' : 'Live'}
                 </span>
               </div>
+
+              <button
+                type="button"
+                onClick={() => void toggleNotifications()}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition active:scale-95 ${
+                  notificationsEnabled
+                    ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/20'
+                    : notificationPermission === 'denied'
+                    ? 'bg-red-950/40 border-red-500/30 text-red-300'
+                    : 'bg-[#121624] hover:bg-[#171d30] border-[#1e263d] text-slate-300 hover:text-cyan-300'
+                }`}
+                title={
+                  notificationsEnabled
+                    ? 'Live desktop & mobile notifications active (click to test)'
+                    : 'Enable live quest & timer notifications'
+                }
+              >
+                {notificationsEnabled ? (
+                  <Bell className="w-3.5 h-3.5 text-cyan-300 animate-pulse" />
+                ) : (
+                  <BellOff className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                <span>
+                  {notificationsEnabled
+                    ? 'Alerts On'
+                    : notificationPermission === 'denied'
+                    ? 'Alerts Blocked'
+                    : 'Enable Alerts'}
+                </span>
+              </button>
 
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#121624] border border-[#1e263d] text-xs text-slate-300 font-mono">
                 <CalendarIcon className="w-3.5 h-3.5 text-cyan-400" />

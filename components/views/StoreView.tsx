@@ -14,13 +14,17 @@ import {
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
-  Package
+  Package,
+  Bot,
 } from 'lucide-react'
 
 export function StoreView() {
   const {
     profile,
     inventory,
+    tasks,
+    todayStats,
+    localToday,
     activeSession,
     unlockReward,
     useInventory,
@@ -79,6 +83,33 @@ export function StoreView() {
 
   const availableVouchers = inventory.filter((i) => i.status === 'available')
   const usedVouchers = inventory.filter((i) => i.status === 'used')
+
+  const pointsEarnedToday = todayStats?.points_earned ?? 0
+  const activeTodayQuests = tasks.filter(
+    (t) => t.scheduled_date === localToday && t.status === 'active'
+  )
+  const ptsNeededForBulk60 = Math.max(0, 30 - walletBalance)
+
+  let advisorTitle = 'Optimal Pass Strategy'
+  let advisorBody =
+    'Your 40-pt daily benchmark is unlocked. Pick a 60m+ pass for 50% bulk savings or bank a voucher for tonight.'
+  let recommendedPreset: number | null = 60
+
+  if (walletBalance < 30 && ptsNeededForBulk60 <= 15 && activeTodayQuests.length > 0) {
+    advisorTitle = 'Save for 50% Bulk Discount'
+    advisorBody = `You are only ${ptsNeededForBulk60} pts away from 30 pts — enough for a 60-min pass (50% off) instead of 30 pts for 30m. Finish "${activeTodayQuests[0].title}" first!`
+    recommendedPreset = 60
+  } else if (pointsEarnedToday < 40 && activeTodayQuests.length > 0) {
+    advisorTitle = 'Protect Your 40-Pt Streak First'
+    advisorBody = `${40 - pointsEarnedToday} pts left for today's Energy Bar. Take a quick 15m recharge break or save to Inventory until your daily target is locked.`
+    recommendedPreset = 15
+  } else if (availableVouchers.length > 0 && !activeSession) {
+    advisorTitle = 'Unused Voucher Ready'
+    advisorBody = `You already have ${availableVouchers.length} saved voucher${
+      availableVouchers.length > 1 ? 's' : ''
+    } in Inventory—activate one below without spending more wallet points.`
+    recommendedPreset = null
+  }
 
   return (
     <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
@@ -349,6 +380,33 @@ export function StoreView() {
         <div className="leading-relaxed">
           <span className="text-slate-200 font-semibold">Strict Anti-Cheat Timer Protection:</span> Active passes run against the PostgreSQL database server time. Closing the browser or locking your phone will never pause or cheat the clock.
         </div>
+      </div>
+
+      {/* Smart Break & Pass Advisor */}
+      <div className="p-4 rounded-2xl bg-gradient-to-br from-[#13172b] to-[#101522] border border-purple-500/30 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="p-2 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 shrink-0 mt-0.5">
+            <Bot className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-extrabold text-white">{advisorTitle}</span>
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 uppercase">
+                AI Advisor
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">{advisorBody}</p>
+          </div>
+        </div>
+        {recommendedPreset !== null && (
+          <button
+            type="button"
+            onClick={() => handlePresetSelect(recommendedPreset)}
+            className="px-3 py-1.5 rounded-xl bg-purple-600/80 hover:bg-purple-500 text-white text-[11px] font-bold shrink-0 transition active:scale-95"
+          >
+            Select {recommendedPreset}m
+          </button>
+        )}
       </div>
       </div>
       </div>

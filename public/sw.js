@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taskify-static-v2'
+const CACHE_NAME = 'taskify-static-v3'
 const STATIC_ASSETS = [
   '/manifest.json',
   '/icons/icon-192.png',
@@ -77,4 +77,75 @@ self.addEventListener('fetch', (event) => {
       caches.match(request).then((cached) => cached || fetch(request))
     )
   }
+})
+
+// Handle Web Push notifications when delivered by push service
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Taskify Quest Alert',
+    body: 'Check your scheduled focus quests.',
+    tag: 'taskify-push',
+    url: '/',
+  }
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json()
+      payload = { ...payload, ...parsed }
+    } catch {
+      const text = event.data.text()
+      if (text) payload.body = text
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: payload.tag,
+      renotify: true,
+      vibrate: [120, 60, 120],
+      data: { url: payload.url || '/' },
+    })
+  )
+})
+
+// Allow client pages to delegate notifications to the Service Worker (required on mobile PWAs)
+self.addEventListener('message', (event) => {
+  const data = event.data
+  if (!data || data.type !== 'SHOW_NOTIFICATION') return
+
+  const title = data.title || 'Taskify'
+  const options = data.options || {}
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      vibrate: [120, 60, 120],
+      ...options,
+    })
+  )
+})
+
+// Focus or open Taskify when the user taps a system notification on laptop or mobile
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/'
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if ('focus' in client) {
+            return client.focus()
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl)
+        }
+        return undefined
+      })
+  )
 })

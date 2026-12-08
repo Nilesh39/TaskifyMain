@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Database } from '@/types/database.types'
 import { useTaskify } from '@/lib/taskify-context'
+import { AiCoachCard } from '@/components/ai/AiCoachCard'
 import { 
   BarChart3, 
   TrendingUp, 
@@ -355,6 +356,9 @@ export function AnalyticsView({
           )}
         </div>
       </div>
+
+      {/* AI Productivity & Streak Coach */}
+      <AiCoachCard />
     </div>
   )
 }
