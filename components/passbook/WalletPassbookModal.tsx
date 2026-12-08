@@ -130,8 +130,8 @@ export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProp
         </div>
 
         {/* Filter Chips Bar */}
-        <div className="px-5 py-3 border-b border-[#1e263d]/70 bg-[#0c0f18]/60 shrink-0 overflow-x-auto flex items-center gap-1.5 scrollbar-none">
-          <Filter className="w-3.5 h-3.5 text-slate-500 shrink-0 mr-1" />
+        <div className="px-4 sm:px-5 py-3 border-b border-[#1e263d]/70 bg-[#0c0f18]/60 shrink-0 flex flex-wrap items-center gap-1.5">
+          <Filter className="w-3.5 h-3.5 text-slate-500 shrink-0 mr-0.5" />
           {filterOptions.map((opt) => (
             <button
               key={opt.id}
@@ -139,7 +139,7 @@ export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProp
                 setFilterType(opt.id)
                 setPage(1)
               }}
-              className={`text-xs px-2.5 py-1 rounded-lg font-semibold shrink-0 transition ${
+              className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-lg font-semibold shrink-0 transition ${
                 filterType === opt.id
                   ? 'bg-purple-600 text-white shadow-sm'
                   : 'bg-[#151928] hover:bg-[#1c2236] text-slate-400 hover:text-white border border-[#232b45]'
@@ -151,17 +151,27 @@ export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProp
         </div>
 
         {/* Passbook Table / List Container */}
-        <div className="flex-1 overflow-y-auto p-5 divide-y divide-[#1e263d]/60">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 divide-y divide-[#1e263d]/60">
           {error && (
-            <div className="p-3 mb-3 rounded-xl bg-red-950/40 border border-red-500/30 text-red-200 text-xs">
-              {error}
+            <div className="p-3 mb-3 rounded-xl bg-red-950/40 border border-red-500/30 text-red-200 text-xs flex items-center justify-between gap-2">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true)
+                  void fetchLedger(page, filterType)
+                }}
+                className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-100 font-bold border border-red-500/30 shrink-0 transition"
+              >
+                Retry
+              </button>
             </div>
           )}
 
           {loading ? (
             <div className="py-16 text-center text-slate-400 text-xs flex flex-col items-center gap-2">
               <span className="w-6 h-6 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
-              <span>Verifying ledger ledger integrity...</span>
+              <span>Verifying ledger integrity...</span>
             </div>
           ) : entries.length === 0 ? (
             <div className="py-16 text-center text-slate-500 text-xs">
