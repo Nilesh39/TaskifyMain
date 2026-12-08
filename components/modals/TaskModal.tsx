@@ -285,7 +285,7 @@ export function TaskModal({ isOpen, onClose, taskToEdit, defaultDate }: TaskModa
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="w-full sm:max-w-lg bg-[#0f1320] border border-[#232c47] rounded-t-3xl sm:rounded-2xl shadow-[0_0_50px_rgba(79,70,229,0.2)] relative overflow-hidden max-h-[88dvh] pb-[env(safe-area-inset-bottom)] flex flex-col">
         {/* Top Neon Accent Bar */}
         <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 shrink-0" />

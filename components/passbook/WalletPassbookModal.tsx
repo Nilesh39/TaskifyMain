@@ -98,8 +98,8 @@ export function WalletPassbookModal({ isOpen, onClose }: WalletPassbookModalProp
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="w-full max-w-xl bg-[#111522] border border-[#1e263d] rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden relative">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="w-full max-w-xl bg-[#111522] border border-[#1e263d] rounded-2xl shadow-2xl flex flex-col max-h-[86dvh] sm:max-h-[90vh] overflow-hidden relative">
         {/* Passbook Header */}
         <div className="p-5 border-b border-[#1e263d] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">

@@ -10,7 +10,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null
 
   return (
-    <div className="fixed bottom-[84px] lg:bottom-auto lg:top-4 left-3 right-3 lg:left-auto lg:right-4 z-50 flex flex-col gap-2.5 lg:max-w-sm lg:w-full pointer-events-none">
+    <div className="fixed bottom-[84px] lg:bottom-auto lg:top-4 left-3 right-3 lg:left-auto lg:right-4 z-[70] flex flex-col gap-2.5 lg:max-w-sm lg:w-full pointer-events-none">
       {toasts.map((toast) => {
         const isSuccess = toast.type === 'success'
         const isWarning = toast.type === 'warning'

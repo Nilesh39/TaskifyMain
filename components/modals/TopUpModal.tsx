@@ -51,7 +51,7 @@ export function TopUpModal({ isOpen, onClose }: TopUpModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="w-full max-w-sm bg-[#111522] border border-[#1e263d] rounded-2xl p-6 shadow-2xl relative">
         <button
           onClick={onClose}
