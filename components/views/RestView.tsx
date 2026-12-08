@@ -168,7 +168,7 @@ export function RestView() {
               </div>
               <div className="w-full bg-[#0d161f] h-2.5 rounded-full overflow-hidden border border-[#1d2c3b]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-teal-400 to-cyan-400 transition-all duration-1000"
+                  className="h-full rounded-full bg-gradient-to-r from-teal-400 to-cyan-400 progress-animated"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>

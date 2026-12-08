@@ -31,6 +31,12 @@ import {
   MysteryChestReward,
   ProofDiaryEntry,
 } from '@/lib/gamification-shared'
+import {
+  applyThemeToDocument,
+  DEFAULT_THEME_ID,
+  loadStoredTheme,
+  TaskifyThemeId,
+} from '@/lib/themes'
 import { Database } from '@/types/database.types'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -134,6 +140,8 @@ interface TaskifyContextType {
   refreshGamification: () => Promise<void>
   placeBossBet: (taskId: string, stakePoints: number) => Promise<void>
   openMysteryChest: () => Promise<MysteryChestReward>
+  themeId: TaskifyThemeId
+  setTheme: (themeId: TaskifyThemeId) => void
 }
 
 const TaskifyContext = createContext<TaskifyContextType | undefined>(undefined)
@@ -213,6 +221,7 @@ export function TaskifyProvider({
     last_chest_reward: null,
     proof_diary: [],
   })
+  const [themeId, setThemeId] = useState<TaskifyThemeId>(DEFAULT_THEME_ID)
 
   // Server time offset tracking & stable refs to avoid effect re-fetch loops
   const serverOffsetMsRef = useRef<number>(0)
@@ -403,12 +412,20 @@ export function TaskifyProvider({
     }
   }, [])
 
+  const setTheme = useCallback((nextTheme: TaskifyThemeId) => {
+    setThemeId(nextTheme)
+    applyThemeToDocument(nextTheme)
+  }, [])
+
   // Initial mount: SSR already loaded profile/tasks/stats/inventory/ledger;
   // only sync active timer if a session is running, or fetch if SSR didn't provide data.
   useEffect(() => {
     let active = true
     void Promise.resolve().then(() => {
       if (!active) return
+      const storedTheme = loadStoredTheme()
+      setThemeId(storedTheme)
+      applyThemeToDocument(storedTheme)
       void refreshRestState()
       void refreshGamification()
       if (!hasInitialSSRDataRef.current) {
@@ -1406,6 +1423,8 @@ export function TaskifyProvider({
         refreshGamification,
         placeBossBet,
         openMysteryChest,
+        themeId,
+        setTheme,
       }}
     >
       {children}

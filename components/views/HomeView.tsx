@@ -545,7 +545,7 @@ export function HomeView() {
           {/* Energy Progress Meter */}
           <div className="w-full bg-[#0a0c13] h-3.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
             <div
-              className={`h-full rounded-full transition-all duration-700 ${
+              className={`h-full rounded-full progress-animated ${
                 isTargetMet
                   ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-green-300 shadow-[0_0_20px_rgba(16,185,129,0.9)]'
                   : 'bg-gradient-to-r from-red-600 via-amber-500 to-yellow-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]'
@@ -581,7 +581,7 @@ export function HomeView() {
             </div>
             <div className="w-full bg-[#0a0c13] h-2 rounded-full overflow-hidden border border-[#1e263d]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500"
+                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 progress-animated"
                 style={{ width: `${Math.min(100, (scheduledTodayCount / 5) * 100)}%` }}
               />
             </div>
@@ -651,7 +651,7 @@ export function HomeView() {
               <span className="w-12 text-emerald-300 font-bold shrink-0">YOU</span>
               <div className="flex-1 bg-[#090b10] h-2 rounded-full overflow-hidden border border-[#1e263d]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400 progress-animated"
                   style={{ width: `${ghostRival.userPct}%` }}
                 />
               </div>
@@ -664,7 +664,7 @@ export function HomeView() {
               <span className="w-12 text-purple-300 font-bold shrink-0">GHOST</span>
               <div className="flex-1 bg-[#090b10] h-2 rounded-full overflow-hidden border border-[#1e263d]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-purple-500/80 to-pink-400/80 transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-purple-500/80 to-pink-400/80 progress-animated"
                   style={{ width: `${ghostRival.ghostPct}%` }}
                 />
               </div>
@@ -745,7 +745,7 @@ export function HomeView() {
 
               <div className="w-full bg-[#090b10] h-2 rounded-full overflow-hidden border border-[#1e263d]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-1000"
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 progress-animated"
                   style={{
                     width: `${
                       focusTotalSeconds > 0

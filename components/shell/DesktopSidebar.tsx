@@ -182,7 +182,7 @@ export function DesktopSidebar({
 
         <div className="w-full bg-[#07090f] h-1.5 rounded-full overflow-hidden border border-[#1e263d]">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${
+            className={`h-full rounded-full progress-animated ${
               isTargetMet
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-300'
                 : 'bg-gradient-to-r from-red-500 to-amber-400'

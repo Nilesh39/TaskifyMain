@@ -18,8 +18,9 @@ import { RestView } from '../views/RestView'
 import { ActiveTimerWidget } from '../timer/ActiveTimerWidget'
 import { ActiveRestWidget } from '../timer/ActiveRestWidget'
 import { ToastContainer } from '../notifications/ToastContainer'
-import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff, Bell, BellOff, Coffee } from 'lucide-react'
+import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff, Bell, BellOff, Coffee, Palette } from 'lucide-react'
 import { TaskModal } from '../modals/TaskModal'
+import { ThemePickerModal } from '../theme/ThemeSelector'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 type Task = Database['public']['Tables']['tasks']['Row']
@@ -92,6 +93,7 @@ function InnerAppShell() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('home')
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false)
+  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false)
   const [isOnline, setIsOnline] = useState<boolean>(true)
 
   useEffect(() => {
@@ -239,6 +241,16 @@ function InnerAppShell() {
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
+                  onClick={() => setIsThemeModalOpen(true)}
+                  className="p-1.5 rounded-xl border bg-[#121624] border-[#1e263d] text-slate-300 hover:text-indigo-300 transition active:scale-95"
+                  title="Switch App Theme"
+                  aria-label="Open theme selector"
+                >
+                  <Palette className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setActiveTab('rest')}
                   className={`p-1.5 rounded-xl border transition active:scale-95 ${
                     activeTab === 'rest' || restRemainingSeconds > 0
@@ -331,6 +343,16 @@ function InnerAppShell() {
                   {liveStatus === 'offline' ? 'Offline' : liveStatus === 'syncing' ? 'Syncing' : 'Live'}
                 </span>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsThemeModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border bg-[#121624] hover:bg-[#171d30] border-[#1e263d] text-[11px] font-bold text-slate-300 hover:text-indigo-300 transition active:scale-95"
+                title="Switch App Color Theme"
+              >
+                <Palette className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Theme</span>
+              </button>
 
               <button
                 type="button"
@@ -465,6 +487,12 @@ function InnerAppShell() {
       <TaskModal
         isOpen={isQuickCreateOpen}
         onClose={() => setIsQuickCreateOpen(false)}
+      />
+
+      {/* Multi-Theme Picker Modal */}
+      <ThemePickerModal
+        isOpen={isThemeModalOpen}
+        onClose={() => setIsThemeModalOpen(false)}
       />
     </div>
   )

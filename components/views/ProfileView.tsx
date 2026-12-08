@@ -16,10 +16,12 @@ import {
   Database as DatabaseIcon,
   Loader2,
   BookOpenCheck,
+  Palette,
 } from 'lucide-react'
 import { Database } from '@/types/database.types'
 import { useTaskify } from '@/lib/taskify-context'
 import { WalletPassbookModal } from '@/components/passbook/WalletPassbookModal'
+import { ThemeSelectorGrid } from '@/components/theme/ThemeSelector'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 type LedgerEntry = Database['public']['Tables']['wallet_ledger']['Row']
@@ -361,6 +363,25 @@ export function ProfileView({
             ))}
           </div>
         )}
+      </div>
+
+      {/* Theme Studio */}
+      <div className="rounded-2xl bg-[#0f1320] border border-[#1e263d] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Palette className="w-4 h-4 text-indigo-400" />
+            <h4 className="text-sm font-extrabold text-white">Theme Studio</h4>
+          </div>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+            Instant Switch
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Pick your visual atmosphere — includes high-contrast Orange & Black along with Cyber, Emerald, Crimson, and Arctic palettes.
+        </p>
+
+        <ThemeSelectorGrid />
       </div>
 
       {/* 3. Offline Data Backup & Anti-Cheat Notice */}

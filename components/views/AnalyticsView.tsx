@@ -196,7 +196,7 @@ export function AnalyticsView({
         <div className="space-y-1.5">
           <div className="w-full bg-[#0a0c13] h-2.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-500 to-indigo-500 transition-all duration-700 shadow-[0_0_10px_rgba(245,158,11,0.5)]"
+              className="h-full rounded-full bg-gradient-to-r from-amber-500 to-indigo-500 progress-animated shadow-[0_0_10px_rgba(245,158,11,0.5)]"
               style={{ width: `${levelProgress}%` }}
             />
           </div>

@@ -20,6 +20,11 @@ import {
   computeGhostRivalProgress,
   evaluateOnTimeCombo,
 } from '../lib/gamification-shared.ts'
+import {
+  DEFAULT_THEME_ID,
+  isValidThemeId,
+  TASKIFY_THEMES,
+} from '../lib/themes.ts'
 
 test('timeToMinutes and minutesToTime round-trip and clamp safely', () => {
   assert.equal(timeToMinutes('09:30'), 570)
@@ -182,4 +187,14 @@ test('computeGhostRivalProgress compares today against personal best day pace', 
   const prompt = buildProofCheckInPrompt('Study PostgreSQL Indexes')
   assert.ok(prompt.question.includes('PostgreSQL Indexes'))
   assert.equal(prompt.quickChips.length, 3)
+})
+
+test('TASKIFY_THEMES includes orange-black and validates theme ids', () => {
+  assert.equal(DEFAULT_THEME_ID, 'cyber-indigo')
+  assert.ok(TASKIFY_THEMES.length >= 5)
+  const orangeBlack = TASKIFY_THEMES.find((t) => t.id === 'orange-black')
+  assert.ok(orangeBlack, 'orange-black theme must exist')
+  assert.equal(isValidThemeId('orange-black'), true)
+  assert.equal(isValidThemeId('cyber-indigo'), true)
+  assert.equal(isValidThemeId('unknown-theme'), false)
 })
