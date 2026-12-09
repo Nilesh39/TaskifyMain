@@ -889,46 +889,52 @@ export function HomeView() {
                 return (
                   <div
                     key={task.id}
-                    className="p-3.5 sm:p-4 rounded-2xl bg-[#111522] hover:bg-[#141928] border border-[#1e263d] transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md"
+                    className="p-3.5 sm:p-4 rounded-2xl bg-[#111522] hover:bg-[#141928] border border-[#1e263d] transition-all flex flex-col gap-3 shadow-md"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* One-tap complete button */}
-                      <button
-                        onClick={() => handleComplete(task.id)}
-                        disabled={isCompleting}
-                        className="p-2 rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition active:scale-90 shrink-0"
-                        title="One-tap complete quest"
-                      >
-                        {isCompleting ? (
-                          <span className="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin inline-block" />
-                        ) : (
-                          <Circle className="w-5 h-5" />
-                        )}
-                      </button>
-
-                      <div className="min-w-0 flex-1">
-                        <h4 className="text-sm font-bold text-white truncate">{task.title}</h4>
-                        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
-                          {task.start_time && (
-                            <span className="flex items-center gap-1 text-indigo-300 font-mono">
-                              <Clock className="w-3 h-3 text-indigo-400" />
-                              <span>
-                                {task.start_time.slice(0, 5)}
-                                {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
-                              </span>
-                            </span>
+                    <div className="flex items-start justify-between gap-3 min-w-0">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        {/* One-tap complete button */}
+                        <button
+                          onClick={() => handleComplete(task.id)}
+                          disabled={isCompleting}
+                          className="p-2 rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition active:scale-90 shrink-0 mt-0.5"
+                          title="One-tap complete quest"
+                        >
+                          {isCompleting ? (
+                            <span className="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin inline-block" />
+                          ) : (
+                            <Circle className="w-5 h-5" />
                           )}
-                          <span className="text-[11px] text-slate-500 font-medium">Today</span>
+                        </button>
+
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-sm font-bold text-white break-words leading-snug">
+                            {task.title}
+                          </h4>
+                          <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
+                            {task.start_time && (
+                              <span className="flex items-center gap-1 text-indigo-300 font-mono whitespace-nowrap">
+                                <Clock className="w-3 h-3 text-indigo-400 shrink-0" />
+                                <span>
+                                  {task.start_time.slice(0, 5)}
+                                  {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
+                                </span>
+                              </span>
+                            )}
+                            <span className="text-[11px] text-slate-500 font-medium">Today</span>
+                          </div>
                         </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono whitespace-nowrap">
+                          +{task.points} pts
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t border-[#1a2238]/70 sm:border-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
-                          +{task.points} pts
-                        </span>
-
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#1a2238]/70">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {(() => {
                           const activeBet = gamification.active_bets.find(
                             (b) => b.task_id === task.id && b.status === 'active'
@@ -936,10 +942,10 @@ export function HomeView() {
                           if (activeBet) {
                             return (
                               <span
-                                className="text-[10px] font-black px-2 py-1 rounded-lg bg-orange-500/20 text-orange-300 border border-orange-500/40 font-mono flex items-center gap-1"
+                                className="text-[10px] font-black px-2 py-1 rounded-lg bg-orange-500/20 text-orange-300 border border-orange-500/40 font-mono flex items-center gap-1 whitespace-nowrap"
                                 title={`Boss Bet active: Win +${activeBet.payout_points} pts if finished by ${activeBet.deadline_time}`}
                               >
-                                <Flame className="w-3 h-3" />
+                                <Flame className="w-3 h-3 shrink-0" />
                                 <span>Bet +{activeBet.payout_points}</span>
                               </span>
                             )
@@ -948,24 +954,24 @@ export function HomeView() {
                             <button
                               type="button"
                               onClick={() => setBetTask(task)}
-                              className="py-1 px-2 rounded-lg bg-[#161b2e] hover:bg-amber-500/15 text-amber-300/80 hover:text-amber-300 border border-amber-500/25 text-[11px] font-bold transition flex items-center gap-1 active:scale-95"
+                              className="py-1.5 px-2.5 rounded-lg bg-[#161b2e] hover:bg-amber-500/15 text-amber-300/80 hover:text-amber-300 border border-amber-500/25 text-[11px] font-bold transition flex items-center gap-1 active:scale-95 whitespace-nowrap"
                               title="Stake points in a High-Stakes Boss Bet (1.5x payout)"
                             >
-                              <Flame className="w-3 h-3" />
+                              <Flame className="w-3 h-3 shrink-0" />
                               <span>Bet</span>
                             </button>
                           )
                         })()}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 ml-auto shrink-0">
                         <button
                           type="button"
                           onClick={() => startFocusSession(task)}
-                          className="py-1.5 px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition flex items-center gap-1 active:scale-95"
+                          className="py-1.5 px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition flex items-center gap-1 active:scale-95 whitespace-nowrap"
                           title="Start deep-work focus timer for this quest"
                         >
-                          <Timer className="w-3.5 h-3.5" />
+                          <Timer className="w-3.5 h-3.5 shrink-0" />
                           <span>Focus</span>
                         </button>
 
@@ -982,9 +988,9 @@ export function HomeView() {
                         <button
                           onClick={() => handleComplete(task.id)}
                           disabled={isCompleting}
-                          className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1 active:scale-95 shadow-md shadow-emerald-600/20"
+                          className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1 active:scale-95 shadow-md shadow-emerald-600/20 whitespace-nowrap"
                         >
-                          <Check className="w-3.5 h-3.5" />
+                          <Check className="w-3.5 h-3.5 shrink-0" />
                           <span>Complete</span>
                         </button>
                       </div>
@@ -1019,9 +1025,9 @@ export function HomeView() {
                   key={task.id}
                   className="p-3.5 rounded-2xl bg-[#0e111a]/60 border border-[#1a2033] flex items-center justify-between gap-3 transition"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <h4 className="text-xs font-semibold line-through text-slate-400 truncate">
                         {task.title}
                       </h4>

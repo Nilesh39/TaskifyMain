@@ -391,8 +391,8 @@ export function CalendarView() {
                           : 'bg-[#111522] hover:bg-[#141928] border-[#1e263d]'
                       }`}
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
                           <div
                             className={`p-2 rounded-xl shrink-0 ${
                               isCompleted
@@ -405,14 +405,14 @@ export function CalendarView() {
 
                           <div className="min-w-0 flex-1">
                             <h4
-                              className={`text-sm font-semibold truncate ${
+                              className={`text-sm font-semibold break-words leading-snug ${
                                 isCompleted ? 'line-through text-slate-400' : 'text-white'
                               }`}
                             >
                               {task.title}
                             </h4>
                             <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-400">
-                              <span className="font-mono text-cyan-300">
+                              <span className="font-mono text-cyan-300 whitespace-nowrap">
                                 {task.start_time ? task.start_time.slice(0, 5) : 'Flexible'}
                                 {task.end_time ? ` - ${task.end_time.slice(0, 5)}` : ''}
                               </span>
@@ -423,12 +423,12 @@ export function CalendarView() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 shrink-0 pt-2 sm:pt-0 border-t border-[#1a2238]/60 sm:border-0">
-                          <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
+                        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 pt-2 border-t border-[#1a2238]/60">
+                          <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono whitespace-nowrap">
                             +{task.points} pts
                           </span>
 
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 ml-auto">
 
                           {!isCompleted && isTodaySelected && (
                             <button

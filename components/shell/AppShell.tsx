@@ -212,7 +212,7 @@ function InnerAppShell() {
         <div className="sticky top-0 z-40">
           {/* MOBILE TOP BAR (< lg) */}
           <header className="lg:hidden bg-[#0c0f18]/95 backdrop-blur-md border-b border-[#1e263d] px-3 py-2.5 shadow-md">
-            <div className="max-w-md mx-auto flex items-center justify-between gap-2">
+            <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <div className="p-1.5 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/30 shrink-0">
                   <Gamepad2 className="w-4 h-4" />
@@ -441,8 +441,8 @@ function InnerAppShell() {
           )}
         </div>
 
-        {/* Main View Container (Mobile: max-w-md centered | Laptop: max-w-6xl wide command grid) */}
-        <main className="flex-1 w-full max-w-md lg:max-w-6xl mx-auto px-4 lg:px-8 pt-4 lg:py-6">
+        {/* Main View Container (Mobile/Tablet: max-w-2xl centered | Laptop: max-w-6xl wide command grid) */}
+        <main className="flex-1 w-full max-w-2xl lg:max-w-6xl mx-auto px-4 lg:px-8 pt-4 lg:py-6">
           {activeTab === 'home' && <HomeView />}
 
           {activeTab === 'calendar' && <CalendarView />}

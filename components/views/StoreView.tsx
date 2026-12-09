@@ -314,11 +314,11 @@ export function StoreView() {
                   key={item.id}
                   className="p-4 rounded-2xl bg-[#111522] border border-[#1e263d] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-md transition hover:border-emerald-500/40"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 shrink-0">
                       <Ticket className="w-5 h-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <h4 className="text-sm font-bold text-white">
                         {item.minutes} Minutes Gaming Voucher
                       </h4>
@@ -331,7 +331,7 @@ export function StoreView() {
                   <button
                     onClick={() => handleUseVoucher(item.id)}
                     disabled={isActivating || Boolean(activeSession && activeSession.status === 'running')}
-                    className="py-1.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 disabled:opacity-50"
+                    className="py-1.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 disabled:opacity-50 shrink-0"
                   >
                     {isActivating ? (
                       <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -381,11 +381,11 @@ export function StoreView() {
 
       {/* Smart Break & Pass Advisor */}
       <div className="p-4 rounded-2xl bg-gradient-to-br from-[#13172b] to-[#101522] border border-purple-500/30 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
           <div className="p-2 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 shrink-0 mt-0.5">
             <Bot className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="text-xs font-extrabold text-white">{advisorTitle}</span>
               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 uppercase">
