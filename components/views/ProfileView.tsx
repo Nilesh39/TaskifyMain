@@ -17,11 +17,16 @@ import {
   Loader2,
   BookOpenCheck,
   Palette,
+  RotateCcw,
+  Check,
+  Crown,
 } from 'lucide-react'
 import { Database } from '@/types/database.types'
 import { useTaskify } from '@/lib/taskify-context'
+import { getLeagueProgress, TASKIFY_LEAGUES } from '@/lib/leagues'
 import { WalletPassbookModal } from '@/components/passbook/WalletPassbookModal'
 import { ThemeSelectorGrid } from '@/components/theme/ThemeSelector'
+import { ResetProgressModal } from '@/components/modals/ResetProgressModal'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 type LedgerEntry = Database['public']['Tables']['wallet_ledger']['Row']
@@ -39,9 +44,10 @@ export function ProfileView({
   ledger,
   onSignOut,
 }: ProfileViewProps) {
-  const { addToast, gamification } = useTaskify()
+  const { addToast, gamification, resetProgress } = useTaskify()
   const [signingOut, setSigningOut] = useState(false)
   const [isPassbookOpen, setIsPassbookOpen] = useState(false)
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
 
   const handleSignOut = async () => {
@@ -93,32 +99,7 @@ export function ProfileView({
   const walletBalance = profile?.wallet_balance ?? 0
   const lifetimePoints = profile?.lifetime_points ?? 0
   const level = profile?.level ?? 'Beginner'
-
-  // Level Progression Calculation
-  // Beginner: 0 - 500 XP
-  // Pro: 501 - 2,000 XP
-  // Master: 2,001+ XP
-  let nextRankName = 'Pro'
-  let nextRankXP = 501
-  let progressPercent = 0
-  let xpNeeded = 0
-
-  if (lifetimePoints <= 500) {
-    nextRankName = 'Pro'
-    nextRankXP = 501
-    progressPercent = Math.min(100, Math.round((lifetimePoints / 500) * 100))
-    xpNeeded = Math.max(0, 501 - lifetimePoints)
-  } else if (lifetimePoints <= 2000) {
-    nextRankName = 'Master'
-    nextRankXP = 2001
-    progressPercent = Math.min(100, Math.round(((lifetimePoints - 500) / 1500) * 100))
-    xpNeeded = Math.max(0, 2001 - lifetimePoints)
-  } else {
-    nextRankName = 'Apex Master'
-    nextRankXP = 2001
-    progressPercent = 100
-    xpNeeded = 0
-  }
+  const league = getLeagueProgress(lifetimePoints)
 
   return (
     <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
@@ -149,8 +130,8 @@ export function ProfileView({
               <h3 className="text-base font-bold text-white truncate">
                 {userEmail || 'Active Player'}
               </h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                {level}
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${league.currentLeague.badgeClass}`}>
+                {league.currentLeague.shortName} {league.division}
               </span>
             </div>
             <p className="text-xs text-slate-400 font-mono truncate mt-0.5">
@@ -181,55 +162,107 @@ export function ProfileView({
         </div>
       </div>
 
-      {/* 1. Level Progress Card (Phase 4 Requirement) */}
-      <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-5 shadow-xl relative overflow-hidden">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
-              <Trophy className="w-5 h-5" />
+      {/* 1. Multi-League Ladder (8 Challenging Tiers) */}
+      <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-5 shadow-xl relative overflow-hidden space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 shrink-0">
+              <Crown className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-extrabold text-white">Rank Progression</span>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                  {level}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-extrabold text-white">{league.displayName}</span>
+                <span
+                  className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border ${league.currentLeague.badgeClass}`}
+                >
+                  {league.currentLeague.difficultyLabel}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {level === 'Master'
-                  ? 'Maximum competitive tier unlocked. Legendary status active.'
-                  : `${xpNeeded} XP needed to ascend to ${nextRankName}.`}
+              <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                {league.nextLeague
+                  ? `${league.pointsToNextLeague.toLocaleString()} pts needed to promote to ${league.nextLeague.name}.`
+                  : 'Mythic Apex unlocked — maximum competitive league achieved.'}
               </p>
             </div>
           </div>
 
-          <div className="text-right">
-            <span className="text-xs font-mono font-bold text-slate-300">{lifetimePoints}</span>
-            <span className="text-xs text-slate-500"> / {nextRankXP} XP</span>
+          <div className="text-right shrink-0">
+            <span className="text-xs font-mono font-bold text-slate-200">
+              {lifetimePoints.toLocaleString()}
+            </span>
+            <span className="text-xs text-slate-500 font-mono">
+              {league.nextLeague
+                ? ` / ${league.nextLeague.minPoints.toLocaleString()} pts`
+                : ' pts (MAX)'}
+            </span>
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="w-full bg-[#0a0c13] h-3 rounded-full overflow-hidden p-0.5 border border-[#1e263d] my-3">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 transition-all duration-700 shadow-[0_0_15px_rgba(168,85,247,0.7)]"
-            style={{ width: `${progressPercent}%` }}
-          />
+        {/* Animated League Progress Bar */}
+        <div className="space-y-1.5">
+          <div className="w-full bg-[#0a0c13] h-3 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
+            <div
+              className={`h-full rounded-full bg-gradient-to-r ${league.currentLeague.barGradientClass} progress-animated transition-all duration-700`}
+              style={{ width: `${league.progressPercent}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+            <span>{league.currentMin.toLocaleString()} pts</span>
+            <span className={`font-bold ${league.currentLeague.textClass}`}>
+              {league.nextLeague
+                ? `${league.progressPercent}% to ${league.nextLeague.shortName}`
+                : 'Apex Summit'}
+            </span>
+            <span>
+              {league.nextLeague ? `${league.nextMin.toLocaleString()} pts` : '20,000+'}
+            </span>
+          </div>
         </div>
 
-        {/* Milestone Markers */}
-        <div className="grid grid-cols-3 text-center text-[11px] pt-1 border-t border-[#1e263d]/50 text-slate-400">
-          <div className={`flex flex-col items-center ${level === 'Beginner' ? 'text-indigo-400 font-bold' : ''}`}>
-            <span>Beginner</span>
-            <span className="text-[10px] text-slate-500 font-mono">0 - 500 XP</span>
+        {/* 8-League Competitive Ladder Grid */}
+        <div className="pt-2 border-t border-[#1e263d]/60 space-y-2">
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Competitive Leagues ({TASKIFY_LEAGUES.length} Tiers)</span>
+            <span className="text-slate-500">Core DB Rank: {level}</span>
           </div>
-          <div className={`flex flex-col items-center ${level === 'Pro' ? 'text-purple-400 font-bold' : ''}`}>
-            <span>Pro</span>
-            <span className="text-[10px] text-slate-500 font-mono">501 - 2,000 XP</span>
-          </div>
-          <div className={`flex flex-col items-center ${level === 'Master' ? 'text-pink-400 font-bold' : ''}`}>
-            <span>Master</span>
-            <span className="text-[10px] text-slate-500 font-mono">2,001+ XP</span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2">
+            {TASKIFY_LEAGUES.map((tier) => {
+              const isCurrent = tier.id === league.currentLeague.id
+              const isCompleted = lifetimePoints > (tier.maxPoints ?? Number.MAX_SAFE_INTEGER)
+              const rangeLabel =
+                tier.maxPoints !== null
+                  ? `${tier.minPoints.toLocaleString()}–${tier.maxPoints.toLocaleString()}`
+                  : `${tier.minPoints.toLocaleString()}+`
+              return (
+                <div
+                  key={tier.id}
+                  className={`p-2 rounded-xl border transition flex items-center justify-between gap-2 ${
+                    isCurrent
+                      ? tier.cardActiveClass
+                      : isCompleted
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                      : 'bg-[#0b0e17] border-[#1e263d] text-slate-400'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${tier.dotColorClass}`} />
+                      <span className="text-[11px] font-bold truncate">{tier.name}</span>
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                      {rangeLabel} pts • {tier.difficultyLabel}
+                    </div>
+                  </div>
+                  {isCurrent ? (
+                    <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-white/10 text-white shrink-0">
+                      NOW
+                    </span>
+                  ) : isCompleted ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  ) : null}
+                </div>
+              )
+            })}
           </div>
         </div>
       </div>
@@ -427,6 +460,32 @@ export function ProfileView({
         </button>
       </div>
 
+      {/* Reset Progress Control */}
+      <div className="rounded-2xl bg-[#0f1320] border border-red-500/30 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <RotateCcw className="w-4 h-4 text-red-400" />
+            <h4 className="text-sm font-extrabold text-white">Reset Progress</h4>
+          </div>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/10 text-red-300 border border-red-500/20">
+            Fresh Start
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Restart your points, league standing ({league.displayName}), streaks, ledger, and vouchers from zero — with an option to keep or wipe scheduled quests.
+        </p>
+
+        <button
+          type="button"
+          onClick={() => setIsResetModalOpen(true)}
+          className="w-full py-2.5 px-4 rounded-xl bg-red-950/40 hover:bg-red-950/70 border border-red-500/40 text-red-200 font-bold text-xs transition flex items-center justify-center gap-2 active:scale-95"
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span>Reset Player Progress...</span>
+        </button>
+      </div>
+
       {/* 4. Anti-Cheat Security Architecture Verification (Mobile only — Desktop renders in left column) */}
       <div className="lg:hidden rounded-2xl bg-[#0f1320] border border-[#1e263d] p-4 space-y-2.5">
         <div className="flex items-center gap-2">
@@ -458,6 +517,16 @@ export function ProfileView({
       <WalletPassbookModal
         isOpen={isPassbookOpen}
         onClose={() => setIsPassbookOpen(false)}
+      />
+
+      {/* Reset Progress Confirmation Modal */}
+      <ResetProgressModal
+        isOpen={isResetModalOpen}
+        onClose={() => setIsResetModalOpen(false)}
+        onConfirmReset={resetProgress}
+        currentLeagueName={league.displayName}
+        lifetimePoints={lifetimePoints}
+        walletBalance={walletBalance}
       />
     </div>
   )

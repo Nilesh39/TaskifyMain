@@ -37,6 +37,7 @@ import {
   loadStoredTheme,
   TaskifyThemeId,
 } from '@/lib/themes'
+import { getLeagueProgress, LeagueProgressSnapshot } from '@/lib/leagues'
 import { Database } from '@/types/database.types'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
@@ -140,6 +141,8 @@ interface TaskifyContextType {
   refreshGamification: () => Promise<void>
   placeBossBet: (taskId: string, stakePoints: number) => Promise<void>
   openMysteryChest: () => Promise<MysteryChestReward>
+  leagueProgress: LeagueProgressSnapshot
+  resetProgress: (mode: 'stats_only' | 'full_wipe') => Promise<void>
   themeId: TaskifyThemeId
   setTheme: (themeId: TaskifyThemeId) => void
 }
@@ -1373,10 +1376,38 @@ export function TaskifyProvider({
     return json.reward as MysteryChestReward
   }
 
+  const resetProgress = async (mode: 'stats_only' | 'full_wipe') => {
+    const res = await fetch('/api/progress/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, confirm: 'RESET' }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to reset progress')
+    }
+
+    saveStoredRestSession(null)
+    setRestSession(null)
+    setRestRemainingSeconds(0)
+
+    await Promise.all([syncAndBroadcast(), refreshRestState(), refreshGamification()])
+    triggerHaptic([30, 40])
+    addToast({
+      title: 'Progress Reset Complete',
+      message:
+        mode === 'full_wipe'
+          ? 'All quests, points, league tier, and stats restarted from 0.'
+          : 'Points, league tier, ledger, and stats restarted from 0 (quests kept).',
+      type: 'info',
+    })
+  }
+
   // Today's Stats (uses reactive localToday so midnight rollover updates live)
   const todayStats = dailyStats.find((s) => s.stat_date === localToday) || null
   const isSessionRunning = Boolean(activeSession && activeSession.status === 'running')
   const effectiveRemainingSeconds = isSessionRunning ? remainingSeconds : 0
+  const leagueProgress = getLeagueProgress(profile?.lifetime_points ?? 0)
 
   return (
     <TaskifyContext.Provider
@@ -1423,6 +1454,8 @@ export function TaskifyProvider({
         refreshGamification,
         placeBossBet,
         openMysteryChest,
+        leagueProgress,
+        resetProgress,
         themeId,
         setTheme,
       }}

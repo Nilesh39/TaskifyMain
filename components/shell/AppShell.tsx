@@ -87,6 +87,7 @@ function InnerAppShell() {
     notificationPermission,
     toggleNotifications,
     restRemainingSeconds,
+    leagueProgress,
     addToast,
   } = useTaskify()
   const { canPromptInstall, isInstalled, isIos, triggerInstall } = usePwaInstall()
@@ -194,6 +195,8 @@ function InnerAppShell() {
         inventoryCount={availableVoucherCount}
         walletBalance={walletBalance}
         level={level}
+        leagueDisplayName={leagueProgress.displayName}
+        difficultyLabel={leagueProgress.currentLeague.difficultyLabel}
         lifetimePoints={lifetimePoints}
         pointsEarnedToday={pointsEarnedToday}
         userEmail={userEmail}
@@ -218,7 +221,7 @@ function InnerAppShell() {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-sm font-black tracking-tight text-white truncate">TASKIFY</span>
                     <span className="hidden sm:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono shrink-0">
-                      {level}
+                      {leagueProgress.currentLeague.shortName}
                     </span>
                   </div>
                   <div className="flex items-center gap-1 text-[10px] font-medium truncate">
@@ -371,7 +374,7 @@ function InnerAppShell() {
               <button
                 type="button"
                 onClick={() => void toggleNotifications()}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition active:scale-95 ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold whitespace-nowrap shrink-0 transition active:scale-95 ${
                   notificationsEnabled
                     ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/20'
                     : notificationPermission === 'denied'
@@ -398,14 +401,14 @@ function InnerAppShell() {
                 </span>
               </button>
 
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#121624] border border-[#1e263d] text-xs text-slate-300 font-mono">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#121624] border border-[#1e263d] text-xs text-slate-300 font-mono whitespace-nowrap shrink-0">
                 <CalendarIcon className="w-3.5 h-3.5 text-cyan-400" />
                 <span>{localToday}</span>
               </div>
 
               <button
                 onClick={() => setActiveTab('store')}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition group"
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#121624] hover:bg-[#171d30] border border-[#1e263d] transition group whitespace-nowrap shrink-0"
                 title="Open Reward Store"
               >
                 <Coins className="w-4 h-4 text-amber-400 group-hover:rotate-12 transition-transform" />
@@ -415,7 +418,7 @@ function InnerAppShell() {
 
               <button
                 onClick={() => setIsQuickCreateOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-md shadow-indigo-600/25 active:scale-95"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-md shadow-indigo-600/25 active:scale-95 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Quest</span>

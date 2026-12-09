@@ -26,6 +26,8 @@ interface DesktopSidebarProps {
   inventoryCount?: number
   walletBalance: number
   level: string
+  leagueDisplayName?: string
+  difficultyLabel?: string
   lifetimePoints: number
   pointsEarnedToday: number
   userEmail?: string
@@ -41,6 +43,8 @@ export function DesktopSidebar({
   inventoryCount = 0,
   walletBalance,
   level,
+  leagueDisplayName,
+  difficultyLabel,
   lifetimePoints,
   pointsEarnedToday,
   userEmail,
@@ -138,15 +142,25 @@ export function DesktopSidebar({
 
       {/* Live Player Economy Snapshot */}
       <div className="p-4 border-b border-[#1e263d] space-y-3 bg-[#0d111c]/60">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-indigo-400" />
-            <span className="text-xs font-extrabold text-white">{level} Rank</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Trophy className="w-4 h-4 text-indigo-400 shrink-0" />
+            <span className="text-xs font-extrabold text-white truncate">
+              {leagueDisplayName || `${level} Rank`}
+            </span>
           </div>
-          <span className="text-[11px] font-mono text-indigo-300 font-semibold">
+          <span className="text-[11px] font-mono text-indigo-300 font-semibold shrink-0">
             {lifetimePoints} XP
           </span>
         </div>
+        {difficultyLabel && (
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-slate-400">League Difficulty</span>
+            <span className="font-bold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+              {difficultyLabel}
+            </span>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2">
           <button

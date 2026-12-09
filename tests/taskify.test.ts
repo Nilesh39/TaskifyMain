@@ -25,6 +25,7 @@ import {
   isValidThemeId,
   TASKIFY_THEMES,
 } from '../lib/themes.ts'
+import { getLeagueProgress, TASKIFY_LEAGUES } from '../lib/leagues.ts'
 
 test('timeToMinutes and minutesToTime round-trip and clamp safely', () => {
   assert.equal(timeToMinutes('09:30'), 570)
@@ -197,4 +198,31 @@ test('TASKIFY_THEMES includes orange-black and validates theme ids', () => {
   assert.equal(isValidThemeId('orange-black'), true)
   assert.equal(isValidThemeId('cyber-indigo'), true)
   assert.equal(isValidThemeId('unknown-theme'), false)
+})
+
+test('getLeagueProgress enforces 8 tough leagues with divisions III/II/I and clamps safely', () => {
+  assert.equal(TASKIFY_LEAGUES.length, 8)
+  const start = getLeagueProgress(-25)
+  assert.equal(start.points, 0)
+  assert.equal(start.currentLeague.id, 'iron-initiate')
+  assert.equal(start.division, 'III')
+  assert.equal(start.pointsToNextLeague, 300)
+
+  const midIron = getLeagueProgress(130)
+  assert.equal(midIron.currentLeague.id, 'iron-initiate')
+  assert.equal(midIron.division, 'II')
+  assert.equal(midIron.displayName, 'Iron Initiate II')
+  assert.equal(midIron.nextLeague?.id, 'bronze-striker')
+  assert.equal(midIron.pointsToNextLeague, 170)
+
+  const plat = getLeagueProgress(6500)
+  assert.equal(plat.currentLeague.id, 'platinum-tactician')
+  assert.equal(plat.division, 'I')
+  assert.equal(plat.nextLeague?.id, 'diamond-warden')
+
+  const apex = getLeagueProgress(21500)
+  assert.equal(apex.currentLeague.id, 'mythic-apex')
+  assert.equal(apex.division, 'APEX')
+  assert.equal(apex.isMaxLeague, true)
+  assert.equal(apex.pointsToNextLeague, 0)
 })

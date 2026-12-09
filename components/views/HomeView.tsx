@@ -74,6 +74,7 @@ export function HomeView() {
     startRestBreak,
     gamification,
     openMysteryChest,
+    leagueProgress,
     addToast,
   } = useTaskify()
 
@@ -431,7 +432,7 @@ export function HomeView() {
   }
 
   const walletBalance = profile?.wallet_balance ?? 0
-  const level = profile?.level ?? 'Beginner'
+  const lifetimePoints = profile?.lifetime_points ?? 0
 
   return (
     <div className="space-y-6 pb-28 lg:pb-6 animate-in fade-in duration-300">
@@ -444,10 +445,15 @@ export function HomeView() {
               <Trophy className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-black text-white">{level} Rank</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-black text-white">{leagueProgress.displayName}</span>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${leagueProgress.currentLeague.badgeClass}`}
+                >
+                  {leagueProgress.currentLeague.difficultyLabel}
+                </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                  {profile?.lifetime_points ?? 0} XP
+                  {lifetimePoints} XP
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-xs text-amber-300 font-extrabold mt-0.5">

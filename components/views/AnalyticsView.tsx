@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Database } from '@/types/database.types'
 import { getLocalTodayDateString, useTaskify } from '@/lib/taskify-context'
+import { getLeagueProgress, TASKIFY_LEAGUES } from '@/lib/leagues'
 import { AiCoachCard } from '@/components/ai/AiCoachCard'
 import {
   BarChart3,
@@ -115,36 +116,9 @@ export function AnalyticsView({
     )
   }
 
-  // Level Progression Calculation:
-  // Beginner: 0-500, Pro: 501-2000, Master: 2001+
+  // Multi-League Progression (8 Challenging Tiers: Iron Initiate -> Mythic Apex)
   const lifetimePoints = profile?.lifetime_points ?? 0
-  const level = profile?.level ?? 'Beginner'
-
-  let nextThreshold = 500
-  let currentLevelMin = 0
-  let nextLevelName = 'Pro'
-
-  if (level === 'Beginner') {
-    nextThreshold = 500
-    currentLevelMin = 0
-    nextLevelName = 'Pro'
-  } else if (level === 'Pro') {
-    nextThreshold = 2000
-    currentLevelMin = 500
-    nextLevelName = 'Master'
-  } else {
-    nextThreshold = 5000
-    currentLevelMin = 2000
-    nextLevelName = 'Grandmaster'
-  }
-
-  const levelProgress = Math.min(
-    100,
-    Math.max(
-      0,
-      Math.round(((lifetimePoints - currentLevelMin) / (nextThreshold - currentLevelMin)) * 100)
-    )
-  )
+  const league = getLeagueProgress(lifetimePoints)
 
   const monthDisplayTitle = new Date(`${selectedMonth}-01T00:00:00`).toLocaleDateString('en-US', {
     month: 'long',
@@ -164,49 +138,88 @@ export function AnalyticsView({
         </p>
       </div>
 
-      {/* Top Bento Row (Mobile: Stacked | Laptop: Level Left 5 Cols + Streaks Right 7 Cols) */}
+      {/* Top Bento Row (Mobile: Stacked | Laptop: League Left 5 Cols + Streaks Right 7 Cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Level Progression Card (Beginner 0-500, Pro 501-2000, Master 2001+) */}
-        <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 shadow-xl relative overflow-hidden flex flex-col justify-between">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
-              <Award className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-black text-white">{level} Tier</span>
-                <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  Current Rank
-                </span>
+        {/* Multi-League Progression Card */}
+        <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 shadow-xl relative overflow-hidden flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 shrink-0">
+                <Award className="w-6 h-6" />
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {lifetimePoints} Lifetime XP accrued in PostgreSQL
-              </p>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-base sm:text-lg font-black text-white">
+                    {league.displayName}
+                  </span>
+                  <span
+                    className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${league.currentLeague.badgeClass}`}
+                  >
+                    {league.currentLeague.difficultyLabel}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {lifetimePoints.toLocaleString()} Lifetime Pts • Tier {league.currentLeague.tier} / {TASKIFY_LEAGUES.length}
+                </p>
+              </div>
+            </div>
+
+            <div className="text-right shrink-0">
+              <span className="text-[11px] text-slate-400 block">
+                {league.nextLeague ? `Next: ${league.nextLeague.shortName}` : 'Peak League'}
+              </span>
+              <div className="text-sm font-extrabold text-white font-mono">
+                {league.nextLeague
+                  ? `${league.nextLeague.minPoints.toLocaleString()} pts`
+                  : '20,000+'}
+              </div>
             </div>
           </div>
 
-          <div className="text-right">
-            <span className="text-[11px] text-slate-400 block">Threshold to {nextLevelName}</span>
-            <div className="text-sm font-extrabold text-white">{nextThreshold} XP</div>
-          </div>
-        </div>
+          {/* Animated League Progress Bar */}
+          <div className="space-y-2">
+            <div className="w-full bg-[#0a0c13] h-2.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
+              <div
+                className={`h-full rounded-full bg-gradient-to-r ${league.currentLeague.barGradientClass} progress-animated`}
+                style={{ width: `${league.progressPercent}%` }}
+              />
+            </div>
+            <div className="flex justify-between text-[11px] text-slate-400">
+              <span>{league.currentMin.toLocaleString()} pts</span>
+              <span className={`font-semibold ${league.currentLeague.textClass}`}>
+                {league.nextLeague
+                  ? `${league.progressPercent}% • ${league.pointsToNextLeague.toLocaleString()} pts to go`
+                  : 'Mythic Apex Active'}
+              </span>
+              <span>
+                {league.nextLeague ? `${league.nextMin.toLocaleString()} pts` : 'MAX'}
+              </span>
+            </div>
 
-        {/* Level Progress Bar */}
-        <div className="space-y-1.5">
-          <div className="w-full bg-[#0a0c13] h-2.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-500 to-indigo-500 progress-animated shadow-[0_0_10px_rgba(245,158,11,0.5)]"
-              style={{ width: `${levelProgress}%` }}
-            />
-          </div>
-          <div className="flex justify-between text-[11px] text-slate-400">
-            <span>{currentLevelMin} XP</span>
-            <span className="text-amber-400 font-semibold">{levelProgress}% towards {nextLevelName}</span>
-            <span>{nextThreshold} XP</span>
+            {/* Compact 8-League Progress Dots */}
+            <div className="grid grid-cols-8 gap-1 pt-1">
+              {TASKIFY_LEAGUES.map((tier) => {
+                const unlocked = lifetimePoints >= tier.minPoints
+                const isCurrent = tier.id === league.currentLeague.id
+                return (
+                  <div
+                    key={tier.id}
+                    title={`${tier.name} (${tier.minPoints.toLocaleString()}+ pts) — ${tier.difficultyLabel}`}
+                    className={`rounded-lg py-1 px-0.5 text-center border text-[9px] font-bold truncate ${
+                      isCurrent
+                        ? tier.cardActiveClass
+                        : unlocked
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-[#0a0c13] border-[#1e263d] text-slate-500'
+                    }`}
+                  >
+                    {tier.shortName}
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </div>
-      </div>
 
       {/* Streak Summary Cards */}
       <div className="lg:col-span-7 grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
