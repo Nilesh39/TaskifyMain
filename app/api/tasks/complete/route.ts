@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import {
+  applyAutoLoanRepaymentServer,
+  readGamificationState,
+} from '@/lib/gamification-server'
 
 export async function POST(request: Request) {
   try {
@@ -46,9 +50,45 @@ export async function POST(request: Request) {
       )
     }
 
+    const state = readGamificationState(user.user_metadata)
+    let loanRepayment = null
+    if (state.active_loan && state.active_loan.remaining_owed > 0) {
+      const { data: taskRow } = await adminClient
+        .from('tasks')
+        .select('points')
+        .eq('id', taskId)
+        .eq('user_id', user.id)
+        .maybeSingle()
+
+      if (taskRow && taskRow.points > 0) {
+        const loanOutcome = await applyAutoLoanRepaymentServer({
+          userId: user.id,
+          incomingPoints: taskRow.points,
+          currentLoan: state.active_loan,
+        })
+        await adminClient.auth.admin.updateUserById(user.id, {
+          user_metadata: {
+            ...user.user_metadata,
+            gamification: {
+              ...state,
+              active_loan: loanOutcome.nextLoan,
+            },
+          },
+        })
+        if (loanOutcome.paid > 0) {
+          loanRepayment = {
+            paid: loanOutcome.paid,
+            remaining_owed: loanOutcome.remainingOwed,
+            cleared: loanOutcome.cleared,
+          }
+        }
+      }
+    }
+
     return NextResponse.json({
       success: true,
       result: data,
+      loan_repayment: loanRepayment,
     })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal Server Error'

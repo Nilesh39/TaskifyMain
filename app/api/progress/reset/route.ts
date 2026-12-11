@@ -96,6 +96,7 @@ export async function POST(request: Request) {
           last_chest_reward: null,
           active_bets: [],
           proof_diary: [],
+          active_loan: null,
         },
       },
     })

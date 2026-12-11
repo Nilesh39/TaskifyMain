@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser, handleZodError } from '@/lib/api-helpers'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { readGamificationState } from '@/lib/gamification-server'
+import { isStoreFrozenByLoan } from '@/lib/gamification-shared'
 
 const unlockRewardSchema = z.object({
   minutes: z
@@ -28,6 +30,16 @@ export async function POST(request: Request) {
 
     const { minutes, mode } = validation.data
 
+    const state = readGamificationState(user.user_metadata)
+    if (isStoreFrozenByLoan(state.active_loan)) {
+      return NextResponse.json(
+        {
+          error: `Reward Store is FROZEN! Repay your remaining ${state.active_loan?.remaining_owed} pts Point Loan debt via quests first.`,
+        },
+        { status: 400 }
+      )
+    }
+
     // 3. Execute atomic unlock procedure via Service Role client
     // Applies 50% bulk discount if minutes >= 60, locks profile, logs reward_spend in wallet_ledger,
     // and creates either an inventory voucher or a running active_session.
@@ -40,6 +52,21 @@ export async function POST(request: Request) {
 
     if (rpcError) {
       return NextResponse.json({ error: rpcError.message }, { status: 400 })
+    }
+
+    if (state.active_loan && state.active_loan.remaining_owed > 0 && !state.active_loan.unlocked_during_loan) {
+      await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...user.user_metadata,
+          gamification: {
+            ...state,
+            active_loan: {
+              ...state.active_loan,
+              unlocked_during_loan: true,
+            },
+          },
+        },
+      })
     }
 
     return NextResponse.json(data)

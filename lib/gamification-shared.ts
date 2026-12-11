@@ -28,6 +28,19 @@ export interface MysteryChestReward {
   value: number
 }
 
+export const POINT_LOAN_TIERS = [15, 30, 45] as const
+export type PointLoanPrincipal = (typeof POINT_LOAN_TIERS)[number]
+export const POINT_LOAN_INTEREST_MULTIPLIER = 1.5
+
+export interface ActivePointLoan {
+  principal: number
+  interest_multiplier: number
+  total_owed: number
+  remaining_owed: number
+  unlocked_during_loan: boolean
+  taken_at: string
+}
+
 export interface GamificationState {
   combo_date: string | null
   combo_count: number
@@ -35,6 +48,44 @@ export interface GamificationState {
   last_chest_reward: MysteryChestReward | null
   active_bets: ActiveBossBet[]
   proof_diary: ProofDiaryEntry[]
+  active_loan: ActivePointLoan | null
+}
+
+export function calculateLoanDebtQuote(principal: number): {
+  principal: number
+  totalOwed: number
+  interestFee: number
+} {
+  const safePrincipal = Math.max(0, Math.floor(Number.isFinite(principal) ? principal : 0))
+  const totalOwed = Math.ceil(safePrincipal * POINT_LOAN_INTEREST_MULTIPLIER)
+  return {
+    principal: safePrincipal,
+    totalOwed,
+    interestFee: Math.max(0, totalOwed - safePrincipal),
+  }
+}
+
+export function computeLoanRepayment(
+  remainingOwed: number,
+  incomingPoints: number
+): {
+  paidAmount: number
+  nextRemainingOwed: number
+  cleared: boolean
+} {
+  const debt = Math.max(0, Math.floor(Number.isFinite(remainingOwed) ? remainingOwed : 0))
+  const credit = Math.max(0, Math.floor(Number.isFinite(incomingPoints) ? incomingPoints : 0))
+  const paidAmount = Math.min(debt, credit)
+  const nextRemainingOwed = Math.max(0, debt - paidAmount)
+  return {
+    paidAmount,
+    nextRemainingOwed,
+    cleared: debt > 0 && nextRemainingOwed === 0,
+  }
+}
+
+export function isStoreFrozenByLoan(loan: ActivePointLoan | null | undefined): boolean {
+  return Boolean(loan && loan.remaining_owed > 0 && loan.unlocked_during_loan)
 }
 
 export interface GhostRivalSnapshot {

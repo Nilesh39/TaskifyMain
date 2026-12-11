@@ -33,6 +33,8 @@ import {
   Flame,
   Gift,
   Ghost,
+  Landmark,
+  Lock,
 } from 'lucide-react'
 import { TaskModal } from '@/components/modals/TaskModal'
 import { ConfirmReversalModal } from '@/components/modals/ConfirmReversalModal'
@@ -74,6 +76,7 @@ export function HomeView() {
     startRestBreak,
     gamification,
     openMysteryChest,
+    repayPointLoan,
     leagueProgress,
     addToast,
   } = useTaskify()
@@ -89,6 +92,7 @@ export function HomeView() {
   const [claimingBonus, setClaimingBonus] = useState(false)
   const [repeatingId, setRepeatingId] = useState<string | null>(null)
   const [addingRoutine, setAddingRoutine] = useState(false)
+  const [repayingDebt, setRepayingDebt] = useState(false)
   const [nowMinutesOfDay, setNowMinutesOfDay] = useState<number>(12 * 60)
 
   useEffect(() => {
@@ -406,6 +410,22 @@ export function HomeView() {
     }
   }
 
+  const handlePayLoanFromWallet = async () => {
+    if (repayingDebt) return
+    setRepayingDebt(true)
+    try {
+      await repayPointLoan()
+    } catch (err: unknown) {
+      addToast({
+        title: 'Debt Payment Failed',
+        message: err instanceof Error ? err.message : 'Could not apply repayment',
+        type: 'error',
+      })
+    } finally {
+      setRepayingDebt(false)
+    }
+  }
+
   const ghostRival = computeGhostRivalProgress({
     dailyStats,
     localToday,
@@ -713,6 +733,72 @@ export function HomeView() {
           </div>
         )}
       </div>
+
+      {/* Loan Debt Recovery HUD (Shows whenever Point Loan debt is active) */}
+      {gamification.active_loan && gamification.active_loan.remaining_owed > 0 && (() => {
+        const loan = gamification.active_loan
+        const paidSoFar = Math.max(0, loan.total_owed - loan.remaining_owed)
+        const paidPct = Math.min(100, Math.round((paidSoFar / Math.max(1, loan.total_owed)) * 100))
+        return (
+          <div className="rounded-2xl bg-gradient-to-r from-[#1f1016] via-[#171222] to-[#121521] border border-red-500/40 p-4 shadow-lg space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-red-500/15 border border-red-500/35 text-red-400 shrink-0">
+                  <Landmark className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-black text-white uppercase tracking-wider">
+                      Point Loan Debt Recovery
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/35 inline-flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>{loan.unlocked_during_loan ? 'Store Frozen' : '1.5x Debt Active'}</span>
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    First quest points earned auto-repay this debt before entering your wallet.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="text-right">
+                  <span className="text-xs font-black font-mono text-red-300">
+                    {loan.remaining_owed} / {loan.total_owed} pts left
+                  </span>
+                </div>
+                {walletBalance > 0 && (
+                  <button
+                    type="button"
+                    disabled={repayingDebt}
+                    onClick={() => void handlePayLoanFromWallet()}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition active:scale-95 disabled:opacity-50"
+                  >
+                    {repayingDebt
+                      ? 'Paying...'
+                      : `Pay ${Math.min(walletBalance, loan.remaining_owed)}p`}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="w-full bg-[#090b10] h-2.5 rounded-full overflow-hidden p-0.5 border border-[#1e263d]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 progress-animated transition-all duration-500"
+                  style={{ width: `${Math.max(4, paidPct)}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                <span>Borrowed +{loan.principal} pts</span>
+                <span className="text-amber-300 font-bold">{paidPct}% Repaid</span>
+                <span>Total 1.5x Owed: {loan.total_owed} pts</span>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* 3. Main Content Grid (Mobile: AI above Tasks | Laptop: Tasks Left 7 Cols + AI Right 5 Cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

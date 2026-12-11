@@ -17,8 +17,11 @@ import {
 import { evaluateGuardLockState } from '../lib/guard-shared.ts'
 import {
   buildProofCheckInPrompt,
+  calculateLoanDebtQuote,
   computeGhostRivalProgress,
+  computeLoanRepayment,
   evaluateOnTimeCombo,
+  isStoreFrozenByLoan,
 } from '../lib/gamification-shared.ts'
 import {
   DEFAULT_THEME_ID,
@@ -225,4 +228,48 @@ test('getLeagueProgress enforces 8 tough leagues with divisions III/II/I and cla
   assert.equal(apex.division, 'APEX')
   assert.equal(apex.isMaxLeague, true)
   assert.equal(apex.pointsToNextLeague, 0)
+})
+
+test('Point Loan quote (1.5x interest), debt repayment, and Store freeze state work accurately', () => {
+  const q15 = calculateLoanDebtQuote(15)
+  assert.equal(q15.totalOwed, 23)
+  assert.equal(q15.interestFee, 8)
+
+  const q30 = calculateLoanDebtQuote(30)
+  assert.equal(q30.totalOwed, 45)
+  assert.equal(q30.interestFee, 15)
+
+  assert.equal(
+    isStoreFrozenByLoan({
+      principal: 30,
+      interest_multiplier: 1.5,
+      total_owed: 45,
+      remaining_owed: 45,
+      unlocked_during_loan: false,
+      taken_at: '2026-12-11T00:00:00Z',
+    }),
+    false
+  )
+
+  assert.equal(
+    isStoreFrozenByLoan({
+      principal: 30,
+      interest_multiplier: 1.5,
+      total_owed: 45,
+      remaining_owed: 25,
+      unlocked_during_loan: true,
+      taken_at: '2026-12-11T00:00:00Z',
+    }),
+    true
+  )
+
+  const partial = computeLoanRepayment(45, 20)
+  assert.equal(partial.paidAmount, 20)
+  assert.equal(partial.nextRemainingOwed, 25)
+  assert.equal(partial.cleared, false)
+
+  const cleared = computeLoanRepayment(25, 40)
+  assert.equal(cleared.paidAmount, 25)
+  assert.equal(cleared.nextRemainingOwed, 0)
+  assert.equal(cleared.cleared, true)
 })

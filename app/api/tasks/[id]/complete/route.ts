@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getAuthenticatedUser, handleZodError } from '@/lib/api-helpers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
+  applyAutoLoanRepaymentServer,
   creditBonusPointsServer,
   isBetDeadlineExpired,
   readGamificationState,
@@ -180,6 +181,17 @@ export async function POST(request: Request, { params }: RouteParams) {
         nextDiary = [entry, ...state.proof_diary].slice(0, 60)
       }
 
+      const earnedForRepay =
+        taskRow.points +
+        comboResult.bonusPoints +
+        (betOutcome?.status === 'won' ? betOutcome.payout : 0)
+
+      const loanOutcome = await applyAutoLoanRepaymentServer({
+        userId: user.id,
+        incomingPoints: earnedForRepay,
+        currentLoan: state.active_loan,
+      })
+
       await admin.auth.admin.updateUserById(user.id, {
         user_metadata: {
           ...user.user_metadata,
@@ -189,8 +201,29 @@ export async function POST(request: Request, { params }: RouteParams) {
             combo_count: comboResult.nextComboCount,
             active_bets: nextBets,
             proof_diary: nextDiary,
+            active_loan: loanOutcome.nextLoan,
           },
         },
+      })
+
+      const basePayload =
+        data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+
+      return NextResponse.json({
+        ...basePayload,
+        combo_count: comboResult.nextComboCount,
+        combo_multiplier: comboResult.multiplier,
+        combo_bonus_points: comboResult.bonusPoints,
+        bet_outcome: betOutcome,
+        proof_saved: Boolean(proofNote && proofNote.trim().length > 0),
+        loan_repayment:
+          loanOutcome.paid > 0
+            ? {
+                paid: loanOutcome.paid,
+                remaining_owed: loanOutcome.remainingOwed,
+                cleared: loanOutcome.cleared,
+              }
+            : null,
       })
     }
 
@@ -204,6 +237,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       combo_bonus_points: comboResult.bonusPoints,
       bet_outcome: betOutcome,
       proof_saved: Boolean(proofNote && proofNote.trim().length > 0),
+      loan_repayment: null,
     })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal Server Error'

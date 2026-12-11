@@ -2,6 +2,12 @@
 
 import React, { useState } from 'react'
 import { useTaskify } from '@/lib/taskify-context'
+import {
+  calculateLoanDebtQuote,
+  isStoreFrozenByLoan,
+  POINT_LOAN_TIERS,
+  PointLoanPrincipal,
+} from '@/lib/gamification-shared'
 import { 
   ShoppingBag,
   Sparkles,
@@ -13,6 +19,9 @@ import {
   ShieldCheck,
   Package,
   Bot,
+  Landmark,
+  Lock,
+  AlertTriangle,
 } from 'lucide-react'
 
 export function StoreView() {
@@ -23,16 +32,23 @@ export function StoreView() {
     todayStats,
     localToday,
     activeSession,
+    gamification,
     unlockReward,
     activateInventory,
+    takePointLoan,
+    repayPointLoan,
+    addToast,
   } = useTaskify()
 
   const [selectedMinutes, setSelectedMinutes] = useState<number>(60)
   const [customInput, setCustomInput] = useState<string>('60')
   const [submittingMode, setSubmittingMode] = useState<'instant' | 'inventory' | null>(null)
   const [activatingId, setActivatingId] = useState<string | null>(null)
+  const [loanBusy, setLoanBusy] = useState(false)
 
   const walletBalance = profile?.wallet_balance ?? 0
+  const activeLoan = gamification.active_loan
+  const storeFrozen = isStoreFrozenByLoan(activeLoan)
 
   // 1 pt = 1 min, 50% discount if minutes >= 60
   const calculateCost = (mins: number) => {
@@ -60,12 +76,50 @@ export function StoreView() {
   }
 
   const handleUnlock = async (mode: 'instant' | 'inventory') => {
-    if (!canAfford) return
+    if (!canAfford || storeFrozen) return
     setSubmittingMode(mode)
     try {
       await unlockReward(selectedMinutes, mode)
+    } catch (err: unknown) {
+      addToast({
+        title: 'Store Unlock Blocked',
+        message: err instanceof Error ? err.message : 'Unable to unlock pass',
+        type: 'warning',
+      })
     } finally {
       setSubmittingMode(null)
+    }
+  }
+
+  const handleTakeLoan = async (principal: PointLoanPrincipal) => {
+    if (loanBusy) return
+    setLoanBusy(true)
+    try {
+      await takePointLoan(principal)
+    } catch (err: unknown) {
+      addToast({
+        title: 'Loan Request Rejected',
+        message: err instanceof Error ? err.message : 'Unable to issue Point Loan',
+        type: 'error',
+      })
+    } finally {
+      setLoanBusy(false)
+    }
+  }
+
+  const handleRepayLoan = async () => {
+    if (loanBusy) return
+    setLoanBusy(true)
+    try {
+      await repayPointLoan()
+    } catch (err: unknown) {
+      addToast({
+        title: 'Debt Repayment Notice',
+        message: err instanceof Error ? err.message : 'Unable to apply repayment',
+        type: 'warning',
+      })
+    } finally {
+      setLoanBusy(false)
     }
   }
 
@@ -131,8 +185,9 @@ export function StoreView() {
 
       {/* Desktop 2-Column Storefront / Mobile Stack */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left on Laptop: Reward Unlocker Card */}
-        <div className="lg:col-span-6 rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 lg:p-6 shadow-2xl relative overflow-hidden">
+        {/* Left on Laptop: Reward Unlocker + Emergency Point Loan Card */}
+        <div className="lg:col-span-6 space-y-5">
+        <div className="rounded-2xl bg-gradient-to-br from-[#121624] to-[#181d30] border border-[#1e263d] p-5 lg:p-6 shadow-2xl relative overflow-hidden">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-amber-400" />
@@ -234,20 +289,39 @@ export function StoreView() {
           </div>
         </div>
 
+        {storeFrozen && activeLoan && (
+          <div className="mb-3 p-3 rounded-xl bg-red-950/40 border border-red-500/40 flex items-start gap-2.5 text-xs text-red-200">
+            <Lock className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <span className="font-black text-red-300 block">
+                Reward Store Frozen — Repay {activeLoan.remaining_owed} pts Debt
+              </span>
+              <span className="text-[11px] text-red-200/80 block mt-0.5">
+                Emergency credit was spent. Complete quests in Today&apos;s Focus to pay down debt automatically and unlock the Store.
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Two Actions: "Start Immediately" & "Save to Inventory" */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() => handleUnlock('instant')}
-            disabled={!canAfford || submittingMode !== null}
+            disabled={!canAfford || storeFrozen || submittingMode !== null}
             className={`py-3 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg ${
-              canAfford
+              canAfford && !storeFrozen
                 ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 text-white shadow-indigo-600/30 active:scale-95'
                 : 'bg-[#1a2135] text-slate-500 border border-[#232b45] cursor-not-allowed'
             }`}
           >
             {submittingMode === 'instant' ? (
               <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : storeFrozen ? (
+              <>
+                <Lock className="w-4 h-4" />
+                <span>Store Frozen (Debt)</span>
+              </>
             ) : (
               <>
                 <Play className="w-4 h-4 fill-current" />
@@ -259,15 +333,20 @@ export function StoreView() {
           <button
             type="button"
             onClick={() => handleUnlock('inventory')}
-            disabled={!canAfford || submittingMode !== null}
+            disabled={!canAfford || storeFrozen || submittingMode !== null}
             className={`py-3 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg ${
-              canAfford
+              canAfford && !storeFrozen
                 ? 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 text-white shadow-emerald-600/30 active:scale-95'
                 : 'bg-[#1a2135] text-slate-500 border border-[#232b45] cursor-not-allowed'
             }`}
           >
             {submittingMode === 'inventory' ? (
               <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : storeFrozen ? (
+              <>
+                <Lock className="w-4 h-4" />
+                <span>Store Frozen (Debt)</span>
+              </>
             ) : (
               <>
                 <Ticket className="w-4 h-4" />
@@ -275,6 +354,113 @@ export function StoreView() {
               </>
             )}
           </button>
+        </div>
+        </div>
+
+        {/* Emergency Point Loan & Debt Recovery Card (1.5x Interest) */}
+        <div className="rounded-2xl bg-[#111522] border border-[#1e263d] p-5 space-y-4 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-400">
+                <Landmark className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-white">
+                  Emergency Point Loan
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Anti-impulse credit at <strong className="text-amber-300">1.5× debt interest</strong>
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                activeLoan && activeLoan.remaining_owed > 0
+                  ? 'bg-red-500/15 text-red-300 border-red-500/35'
+                  : 'bg-amber-500/10 text-amber-300 border-amber-500/25'
+              }`}
+            >
+              {activeLoan && activeLoan.remaining_owed > 0 ? 'Debt Active' : '1.5× Rate'}
+            </span>
+          </div>
+
+          {activeLoan && activeLoan.remaining_owed > 0 ? (
+            (() => {
+              const paidSoFar = Math.max(0, activeLoan.total_owed - activeLoan.remaining_owed)
+              const paidPct = Math.min(
+                100,
+                Math.round((paidSoFar / Math.max(1, activeLoan.total_owed)) * 100)
+              )
+              return (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-[#0a0c13] border border-red-500/30 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-400">Remaining Debt</span>
+                      <span className="font-black font-mono text-red-300">
+                        {activeLoan.remaining_owed} / {activeLoan.total_owed} pts
+                      </span>
+                    </div>
+                    <div className="w-full bg-[#111522] h-2 rounded-full overflow-hidden border border-[#1e263d]">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 progress-animated"
+                        style={{ width: `${Math.max(4, paidPct)}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                      <span>{activeLoan.unlocked_during_loan ? 'Store Frozen' : '1 Pass Allowance Ready'}</span>
+                      <span className="text-amber-300">{paidPct}% Paid</span>
+                    </div>
+                  </div>
+
+                  {walletBalance > 0 && (
+                    <button
+                      type="button"
+                      disabled={loanBusy}
+                      onClick={() => void handleRepayLoan()}
+                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
+                    >
+                      <span>
+                        {loanBusy
+                          ? 'Applying Payment...'
+                          : `Pay ${Math.min(walletBalance, activeLoan.remaining_owed)} pts From Wallet`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )
+            })()
+          ) : (
+            <div className="space-y-3">
+              <div className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-2 text-[11px] text-amber-200/90">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  Borrow points for 1 urgent break pass now — Store freezes immediately afterward until your quests pay back 1.5× debt. Never adds League XP.
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {POINT_LOAN_TIERS.map((tier) => {
+                  const quote = calculateLoanDebtQuote(tier)
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      disabled={loanBusy}
+                      onClick={() => void handleTakeLoan(tier)}
+                      className="p-2.5 rounded-xl bg-[#0e121e] hover:bg-[#161c2e] border border-[#1e263d] hover:border-amber-500/50 text-center transition active:scale-95 disabled:opacity-50"
+                    >
+                      <span className="text-sm font-black text-amber-300 block">
+                        +{quote.principal} pts
+                      </span>
+                      <span className="text-[10px] font-mono text-red-300/90 block mt-0.5">
+                        {quote.totalOwed} debt
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

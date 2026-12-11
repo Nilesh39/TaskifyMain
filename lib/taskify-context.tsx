@@ -28,7 +28,9 @@ import {
 } from '@/lib/rest-timer'
 import {
   ActiveBossBet,
+  ActivePointLoan,
   MysteryChestReward,
+  PointLoanPrincipal,
   ProofDiaryEntry,
 } from '@/lib/gamification-shared'
 import {
@@ -80,6 +82,7 @@ export interface GamificationOverview {
   last_chest_date: string | null
   last_chest_reward: MysteryChestReward | null
   proof_diary: ProofDiaryEntry[]
+  active_loan: ActivePointLoan | null
 }
 
 interface TaskifyContextType {
@@ -141,6 +144,8 @@ interface TaskifyContextType {
   refreshGamification: () => Promise<void>
   placeBossBet: (taskId: string, stakePoints: number) => Promise<void>
   openMysteryChest: () => Promise<MysteryChestReward>
+  takePointLoan: (principal: PointLoanPrincipal) => Promise<void>
+  repayPointLoan: () => Promise<void>
   leagueProgress: LeagueProgressSnapshot
   resetProgress: (mode: 'stats_only' | 'full_wipe') => Promise<void>
   themeId: TaskifyThemeId
@@ -223,6 +228,7 @@ export function TaskifyProvider({
     last_chest_date: null,
     last_chest_reward: null,
     proof_diary: [],
+    active_loan: null,
   })
   const [themeId, setThemeId] = useState<TaskifyThemeId>(DEFAULT_THEME_ID)
 
@@ -408,6 +414,7 @@ export function TaskifyProvider({
           last_chest_date: json.last_chest_date || null,
           last_chest_reward: json.last_chest_reward || null,
           proof_diary: Array.isArray(json.proof_diary) ? json.proof_diary : [],
+          active_loan: json.active_loan || null,
         })
       }
     } catch {
@@ -1054,9 +1061,19 @@ export function TaskifyProvider({
       const comboBonus = Number(json.combo_bonus_points ?? 0)
       const comboMult = Number(json.combo_multiplier ?? 1)
       const betWon = json.bet_outcome?.status === 'won' ? Number(json.bet_outcome.payout ?? 0) : 0
+      const loanPaid = Number(json.loan_repayment?.paid ?? 0)
+      const loanRemaining = Number(json.loan_repayment?.remaining_owed ?? 0)
+      const loanCleared = Boolean(json.loan_repayment?.cleared)
       const extraParts: string[] = []
       if (comboBonus > 0) extraParts.push(`+${comboBonus} Combo (${comboMult}x)`)
       if (betWon > 0) extraParts.push(`+${betWon} Boss Bet WON!`)
+      if (loanPaid > 0) {
+        extraParts.push(
+          loanCleared
+            ? `Loan Paid -${loanPaid} (DEBT CLEARED!)`
+            : `Auto-Paid -${loanPaid} Debt (${loanRemaining} left)`
+        )
+      }
       const extraSummary = extraParts.length > 0 ? ` (${extraParts.join(' • ')})` : ''
 
       if (crossedTarget) {
@@ -1167,7 +1184,7 @@ export function TaskifyProvider({
       type: 'success',
     })
 
-    await syncAndBroadcast()
+    await Promise.all([syncAndBroadcast(), refreshGamification()])
   }
 
   const activateInventory = async (inventoryId: string) => {
@@ -1376,6 +1393,49 @@ export function TaskifyProvider({
     return json.reward as MysteryChestReward
   }
 
+  const takePointLoan = async (principal: PointLoanPrincipal) => {
+    const res = await fetch('/api/gamification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'take_loan', principal }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Could not approve Point Loan')
+    }
+    triggerHaptic([20, 40])
+    addToast({
+      title: 'Emergency Point Loan Issued 💳',
+      message: `+${principal} pts added to wallet (${json.loan.total_owed} pts 1.5x debt to repay).`,
+      type: 'warning',
+    })
+    await Promise.all([syncAndBroadcast(), refreshGamification()])
+  }
+
+  const repayPointLoan = async () => {
+    const res = await fetch('/api/gamification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'repay_loan' }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      throw new Error(json.error || 'Could not repay Point Loan')
+    }
+    triggerHaptic([25, 45])
+    if (json.cleared) {
+      playChime('milestone')
+    }
+    addToast({
+      title: json.cleared ? 'Loan Debt Cleared! Store Unlocked 🎉' : 'Debt Payment Applied',
+      message: json.cleared
+        ? `Paid -${json.paid} pts. Reward Store is open again!`
+        : `Paid -${json.paid} pts • ${json.remaining_owed} pts debt remaining.`,
+      type: json.cleared ? 'success' : 'info',
+    })
+    await Promise.all([syncAndBroadcast(), refreshGamification()])
+  }
+
   const resetProgress = async (mode: 'stats_only' | 'full_wipe') => {
     const res = await fetch('/api/progress/reset', {
       method: 'POST',
@@ -1454,6 +1514,8 @@ export function TaskifyProvider({
         refreshGamification,
         placeBossBet,
         openMysteryChest,
+        takePointLoan,
+        repayPointLoan,
         leagueProgress,
         resetProgress,
         themeId,

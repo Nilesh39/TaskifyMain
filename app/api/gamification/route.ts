@@ -3,12 +3,18 @@ import { z } from 'zod'
 import { getAuthenticatedUser, handleZodError } from '@/lib/api-helpers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
+  applyAutoLoanRepaymentServer,
   creditBonusPointsServer,
   isBetDeadlineExpired,
   readGamificationState,
   rollMysteryChestReward,
 } from '@/lib/gamification-server'
-import { ActiveBossBet } from '@/lib/gamification-shared'
+import {
+  ActiveBossBet,
+  ActivePointLoan,
+  calculateLoanDebtQuote,
+  POINT_LOAN_INTEREST_MULTIPLIER,
+} from '@/lib/gamification-shared'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +29,13 @@ const postSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('open_chest'),
     local_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  }),
+  z.object({
+    action: z.literal('take_loan'),
+    principal: z.union([z.literal(15), z.literal(30), z.literal(45)]),
+  }),
+  z.object({
+    action: z.literal('repay_loan'),
   }),
 ])
 
@@ -97,6 +110,7 @@ export async function GET(request: Request) {
       last_chest_date: state.last_chest_date,
       last_chest_reward: state.last_chest_reward,
       proof_diary: state.proof_diary,
+      active_loan: state.active_loan,
     })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal Server Error'
@@ -121,7 +135,131 @@ export async function POST(request: Request) {
     const state = readGamificationState(user.user_metadata)
     const data = parsed.data
 
+    if (data.action === 'take_loan') {
+      if (state.active_loan && state.active_loan.remaining_owed > 0) {
+        return NextResponse.json(
+          {
+            error: `Active loan debt (${state.active_loan.remaining_owed} pts) must be cleared before borrowing again.`,
+          },
+          { status: 400 }
+        )
+      }
+
+      const { data: profile, error: profErr } = await admin
+        .from('profiles')
+        .select('wallet_balance')
+        .eq('id', user.id)
+        .single()
+
+      if (profErr || !profile) {
+        return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
+      }
+
+      const quote = calculateLoanDebtQuote(data.principal)
+      const newBalance = profile.wallet_balance + quote.principal
+
+      // Anti-cheat: Loan only adds wallet points; NEVER increments lifetime_points or daily_stats
+      const { error: updErr } = await admin
+        .from('profiles')
+        .update({
+          wallet_balance: newBalance,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id)
+
+      if (updErr) {
+        return NextResponse.json({ error: updErr.message }, { status: 500 })
+      }
+
+      await admin.from('wallet_ledger').insert({
+        user_id: user.id,
+        type: 'top_up',
+        amount: quote.principal,
+        balance_after: newBalance,
+        note: `Emergency Point Loan (+${quote.principal} pts • 1.5x Debt: ${quote.totalOwed} pts)`,
+      })
+
+      const newLoan: ActivePointLoan = {
+        principal: quote.principal,
+        interest_multiplier: POINT_LOAN_INTEREST_MULTIPLIER,
+        total_owed: quote.totalOwed,
+        remaining_owed: quote.totalOwed,
+        unlocked_during_loan: false,
+        taken_at: new Date().toISOString(),
+      }
+
+      await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...user.user_metadata,
+          gamification: {
+            ...state,
+            active_loan: newLoan,
+          },
+        },
+      })
+
+      return NextResponse.json({
+        success: true,
+        loan: newLoan,
+        wallet_balance: newBalance,
+      })
+    }
+
+    if (data.action === 'repay_loan') {
+      if (!state.active_loan || state.active_loan.remaining_owed <= 0) {
+        return NextResponse.json(
+          { error: 'No active Point Loan debt to repay.' },
+          { status: 400 }
+        )
+      }
+
+      const { data: profile, error: profErr } = await admin
+        .from('profiles')
+        .select('wallet_balance')
+        .eq('id', user.id)
+        .single()
+
+      if (profErr || !profile || profile.wallet_balance <= 0) {
+        return NextResponse.json(
+          { error: 'Complete quests first — need points in wallet to pay down debt.' },
+          { status: 400 }
+        )
+      }
+
+      const repayOutcome = await applyAutoLoanRepaymentServer({
+        userId: user.id,
+        incomingPoints: profile.wallet_balance,
+        currentLoan: state.active_loan,
+      })
+
+      await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: {
+          ...user.user_metadata,
+          gamification: {
+            ...state,
+            active_loan: repayOutcome.nextLoan,
+          },
+        },
+      })
+
+      return NextResponse.json({
+        success: true,
+        paid: repayOutcome.paid,
+        remaining_owed: repayOutcome.remainingOwed,
+        cleared: repayOutcome.cleared,
+        wallet_balance: repayOutcome.walletBalance ?? profile.wallet_balance,
+      })
+    }
+
     if (data.action === 'place_bet') {
+      if (state.active_loan && state.active_loan.remaining_owed > 0) {
+        return NextResponse.json(
+          {
+            error: `Repay your ${state.active_loan.remaining_owed} pts Point Loan debt before staking Boss Bets.`,
+          },
+          { status: 400 }
+        )
+      }
       const existingActive = state.active_bets.find(
         (b) => b.task_id === data.task_id && b.status === 'active'
       )
@@ -226,6 +364,14 @@ export async function POST(request: Request) {
     }
 
     // action === 'open_chest'
+    if (state.active_loan && state.active_loan.remaining_owed > 0) {
+      return NextResponse.json(
+        {
+          error: `Repay your ${state.active_loan.remaining_owed} pts Point Loan debt before opening Mystery Chests.`,
+        },
+        { status: 400 }
+      )
+    }
     if (state.last_chest_date === data.local_date) {
       return NextResponse.json(
         { error: 'Today’s 40-Pt Mystery Loot Chest has already been opened!' },

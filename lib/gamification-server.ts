@@ -3,6 +3,8 @@ import { createAdminClient } from './supabase/admin'
 import { timeToMinutes } from './ai-scheduling'
 import {
   ActiveBossBet,
+  ActivePointLoan,
+  computeLoanRepayment,
   GamificationState,
   MysteryChestReward,
   ProofDiaryEntry,
@@ -49,6 +51,40 @@ export function readGamificationState(
       )
     : []
 
+  let activeLoan: ActivePointLoan | null = null
+  if (raw.active_loan && typeof raw.active_loan === 'object') {
+    const candidate = raw.active_loan as Record<string, unknown>
+    const remainingOwed =
+      typeof candidate.remaining_owed === 'number' && Number.isFinite(candidate.remaining_owed)
+        ? Math.max(0, Math.floor(candidate.remaining_owed))
+        : 0
+    if (remainingOwed > 0) {
+      const principal =
+        typeof candidate.principal === 'number' && Number.isFinite(candidate.principal)
+          ? Math.max(1, Math.floor(candidate.principal))
+          : remainingOwed
+      const totalOwed =
+        typeof candidate.total_owed === 'number' && Number.isFinite(candidate.total_owed)
+          ? Math.max(remainingOwed, Math.floor(candidate.total_owed))
+          : remainingOwed
+      activeLoan = {
+        principal,
+        interest_multiplier:
+          typeof candidate.interest_multiplier === 'number' &&
+          Number.isFinite(candidate.interest_multiplier)
+            ? candidate.interest_multiplier
+            : 1.5,
+        total_owed: totalOwed,
+        remaining_owed: remainingOwed,
+        unlocked_during_loan: Boolean(candidate.unlocked_during_loan),
+        taken_at:
+          typeof candidate.taken_at === 'string'
+            ? candidate.taken_at
+            : new Date().toISOString(),
+      }
+    }
+  }
+
   return {
     combo_date: comboDate,
     combo_count: comboCount,
@@ -56,6 +92,103 @@ export function readGamificationState(
     last_chest_reward: lastChestReward,
     active_bets: activeBets.slice(0, 30),
     proof_diary: proofDiary.slice(0, 60),
+    active_loan: activeLoan,
+  }
+}
+
+export async function applyAutoLoanRepaymentServer(params: {
+  userId: string
+  incomingPoints: number
+  currentLoan: ActivePointLoan | null
+}): Promise<{
+  paid: number
+  remainingOwed: number
+  cleared: boolean
+  nextLoan: ActivePointLoan | null
+  walletBalance: number | null
+}> {
+  if (!params.currentLoan || params.currentLoan.remaining_owed <= 0 || params.incomingPoints <= 0) {
+    return {
+      paid: 0,
+      remainingOwed: params.currentLoan?.remaining_owed ?? 0,
+      cleared: false,
+      nextLoan: params.currentLoan,
+      walletBalance: null,
+    }
+  }
+
+  const admin = createAdminClient()
+  const { data: profile, error: profErr } = await admin
+    .from('profiles')
+    .select('wallet_balance')
+    .eq('id', params.userId)
+    .single()
+
+  if (profErr || !profile) {
+    return {
+      paid: 0,
+      remainingOwed: params.currentLoan.remaining_owed,
+      cleared: false,
+      nextLoan: params.currentLoan,
+      walletBalance: null,
+    }
+  }
+
+  const maxRepayable = Math.min(profile.wallet_balance, params.incomingPoints)
+  const calc = computeLoanRepayment(params.currentLoan.remaining_owed, maxRepayable)
+  if (calc.paidAmount <= 0) {
+    return {
+      paid: 0,
+      remainingOwed: params.currentLoan.remaining_owed,
+      cleared: false,
+      nextLoan: params.currentLoan,
+      walletBalance: profile.wallet_balance,
+    }
+  }
+
+  const newBalance = Math.max(0, profile.wallet_balance - calc.paidAmount)
+  const { error: updErr } = await admin
+    .from('profiles')
+    .update({
+      wallet_balance: newBalance,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', params.userId)
+    .gte('wallet_balance', calc.paidAmount)
+
+  if (updErr) {
+    return {
+      paid: 0,
+      remainingOwed: params.currentLoan.remaining_owed,
+      cleared: false,
+      nextLoan: params.currentLoan,
+      walletBalance: profile.wallet_balance,
+    }
+  }
+
+  await admin.from('wallet_ledger').insert({
+    user_id: params.userId,
+    type: 'reversal',
+    amount: -calc.paidAmount,
+    balance_after: newBalance,
+    note: calc.cleared
+      ? 'Point Loan Debt Cleared (1.5x Auto-Repayment)'
+      : `Auto Point Loan Repayment (${calc.nextRemainingOwed} pts debt left)`,
+  })
+
+  const nextLoan: ActivePointLoan | null = calc.cleared
+    ? null
+    : {
+        ...params.currentLoan,
+        remaining_owed: calc.nextRemainingOwed,
+      }
+
+  return {
+    paid: calc.paidAmount,
+    remainingOwed: calc.nextRemainingOwed,
+    cleared: calc.cleared,
+    nextLoan,
+    walletBalance: newBalance,
   }
 }
 
