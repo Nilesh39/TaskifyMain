@@ -57,7 +57,8 @@ interface AnalyticsViewProps {
 export function AnalyticsView({
   profile,
 }: AnalyticsViewProps) {
-  const { dataVersion } = useTaskify()
+  const { dataVersion, themeId } = useTaskify()
+  const isOrangeBlack = themeId === 'orange-black'
   const now = new Date()
   const initialMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
@@ -315,13 +316,13 @@ export function AnalyticsView({
               >
                 <XAxis
                   dataKey="day"
-                  stroke="#475569"
+                  stroke={isOrangeBlack ? '#71717a' : '#475569'}
                   fontSize={10}
                   tickLine={false}
                   interval="preserveStartEnd"
                 />
                 <YAxis
-                  stroke="#475569"
+                  stroke={isOrangeBlack ? '#71717a' : '#475569'}
                   fontSize={10}
                   tickLine={false}
                   domain={[0, (dataMax: number) => Math.max(60, dataMax + 10)]}
@@ -357,12 +358,12 @@ export function AnalyticsView({
                 {/* 40-pt Reference Line */}
                 <ReferenceLine
                   y={40}
-                  stroke="#10b981"
+                  stroke={isOrangeBlack ? '#fb923c' : '#10b981'}
                   strokeDasharray="3 3"
                   label={{
                     value: '40 pts quota',
                     position: 'insideTopLeft',
-                    fill: '#10b981',
+                    fill: isOrangeBlack ? '#fb923c' : '#10b981',
                     fontSize: 10,
                   }}
                 />
@@ -371,7 +372,13 @@ export function AnalyticsView({
                     <Cell
                       key={`cell-${index}`}
                       fill={
-                        entry.target_met
+                        isOrangeBlack
+                          ? entry.target_met
+                            ? '#f97316'
+                            : entry.is_rest_day
+                            ? '#fdba74'
+                            : '#7c2d12'
+                          : entry.target_met
                           ? '#10b981'
                           : entry.is_rest_day
                           ? '#2dd4bf'

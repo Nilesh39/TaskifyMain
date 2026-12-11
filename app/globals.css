@@ -17,13 +17,19 @@
 }
 
 html[data-theme="orange-black"] {
-  --background: #040406;
-  --card: #0c0c10;
-  --card-border: #271b14;
-  --card-hover: #151210;
+  --background: #000000;
+  --foreground: #fafafa;
+  --card: #0a0a0c;
+  --card-border: #2c180a;
+  --card-hover: #140f0a;
   --primary: #f97316;
-  --primary-glow: rgba(249, 115, 22, 0.32);
-  --accent-cyan: #fb923c;
+  --primary-glow: rgba(249, 115, 22, 0.35);
+  --accent-gold: #fb923c;
+  --accent-emerald: #f97316;
+  --accent-cyan: #fdba74;
+  --muted: #a1a1aa;
+  --danger: #ea580c;
+  --progress-sheen: rgba(255, 237, 213, 0.45);
 }
 
 html[data-theme="emerald-matrix"] {
@@ -65,60 +71,239 @@ body {
 /* ============================================================================
    MULTI-THEME SURFACE & ACCENT OVERRIDES
    ============================================================================ */
-html[data-theme="orange-black"] .bg-\[\#090b10\],
-html[data-theme="orange-black"] .bg-\[\#0b0e17\],
-html[data-theme="orange-black"] .bg-\[\#0c0f18\]\/95,
-html[data-theme="orange-black"] .bg-\[\#0b0e17\]\/90 {
-  background-color: #050507 !important;
+
+/* -------- ORANGE & BLACK: 100% Pure Black + Ember Orange Across Entire App -------- */
+html[data-theme="orange-black"] body {
+  background-color: #000000 !important;
+  color: #fafafa !important;
 }
 
-html[data-theme="orange-black"] .bg-\[\#111522\],
-html[data-theme="orange-black"] .bg-\[\#121624\],
-html[data-theme="orange-black"] .bg-\[\#0f1320\],
-html[data-theme="orange-black"] .bg-\[\#0e1320\]\/95 {
-  background-color: #0d0d11 !important;
+/* Deepest Obsidian Black Canvases, Wells & Bars */
+html[data-theme="orange-black"] [class*="bg-[#07"],
+html[data-theme="orange-black"] [class*="bg-[#08"],
+html[data-theme="orange-black"] [class*="bg-[#09"],
+html[data-theme="orange-black"] [class*="bg-[#0a"],
+html[data-theme="orange-black"] [class*="bg-[#0b"],
+html[data-theme="orange-black"] [class*="bg-[#0c"],
+html[data-theme="orange-black"] [class*="bg-[#0d"],
+html[data-theme="orange-black"] [class*="bg-[#0e"] {
+  background-color: #040405 !important;
 }
 
-html[data-theme="orange-black"] .bg-\[\#0a0c13\],
-html[data-theme="orange-black"] .bg-\[\#0a0d16\],
-html[data-theme="orange-black"] .bg-\[\#0b0e17\] {
-  background-color: #070709 !important;
+/* Cards, Panels & Interactive Black Surfaces */
+html[data-theme="orange-black"] [class*="bg-[#0f"],
+html[data-theme="orange-black"] [class*="bg-[#10"],
+html[data-theme="orange-black"] [class*="bg-[#11"],
+html[data-theme="orange-black"] [class*="bg-[#12"],
+html[data-theme="orange-black"] [class*="bg-[#13"],
+html[data-theme="orange-black"] [class*="bg-[#14"],
+html[data-theme="orange-black"] [class*="bg-[#15"],
+html[data-theme="orange-black"] [class*="bg-[#16"],
+html[data-theme="orange-black"] [class*="bg-[#17"],
+html[data-theme="orange-black"] [class*="bg-[#18"],
+html[data-theme="orange-black"] [class*="bg-[#19"],
+html[data-theme="orange-black"] [class*="bg-[#1a"],
+html[data-theme="orange-black"] [class*="bg-[#1c"],
+html[data-theme="orange-black"] [class*="bg-[#1d"],
+html[data-theme="orange-black"] [class*="bg-[#1e"],
+html[data-theme="orange-black"] [class*="bg-[#1f"],
+html[data-theme="orange-black"] [class*="bg-[#20"],
+html[data-theme="orange-black"] [class*="bg-[#21"],
+html[data-theme="orange-black"] .bg-slate-800,
+html[data-theme="orange-black"] .bg-slate-800\/80,
+html[data-theme="orange-black"] .bg-slate-900 {
+  background-color: #0b0b0d !important;
 }
 
-html[data-theme="orange-black"] .border-\[\#1e263d\],
-html[data-theme="orange-black"] .border-\[\#232b45\],
-html[data-theme="orange-black"] .border-\[\#25304f\] {
-  border-color: #291c13 !important;
+/* Dark Hex Surface Gradients */
+html[data-theme="orange-black"] [class*="from-[#"] {
+  --tw-gradient-from: #070709 !important;
+}
+html[data-theme="orange-black"] [class*="via-[#"] {
+  --tw-gradient-via: #0c0a08 !important;
+}
+html[data-theme="orange-black"] [class*="to-[#"] {
+  --tw-gradient-to: #140b05 !important;
 }
 
+/* Warm Burnt-Orange Borders on All Dark Surfaces */
+html[data-theme="orange-black"] [class*="border-[#"],
+html[data-theme="orange-black"] .border-slate-700,
+html[data-theme="orange-black"] .border-slate-600\/50 {
+  border-color: #2c190b !important;
+}
+
+/* Dark Text Replacement (Neutral Zinc Scale — No Blue Slate Cast) */
+html[data-theme="orange-black"] .text-slate-100 { color: #fafafa !important; }
+html[data-theme="orange-black"] .text-slate-200 { color: #e4e4e7 !important; }
+html[data-theme="orange-black"] .text-slate-300 { color: #d4d4d8 !important; }
+html[data-theme="orange-black"] .text-slate-400 { color: #a1a1aa !important; }
+html[data-theme="orange-black"] .text-slate-500 { color: #71717a !important; }
+html[data-theme="orange-black"] .text-slate-600 { color: #52525b !important; }
+html[data-theme="orange-black"] .text-\[\#090b10\] { color: #000000 !important; }
+
+/* Solid Orange Action Buttons Across All Hued CTA Buttons */
 html[data-theme="orange-black"] .bg-indigo-600,
-html[data-theme="orange-black"] .from-indigo-600 {
-  --tw-gradient-from: #ea580c !important;
+html[data-theme="orange-black"] .bg-purple-600,
+html[data-theme="orange-black"] .bg-cyan-600,
+html[data-theme="orange-black"] .bg-emerald-600,
+html[data-theme="orange-black"] .bg-teal-600,
+html[data-theme="orange-black"] .bg-blue-600,
+html[data-theme="orange-black"] .bg-orange-600 {
   background-color: #ea580c !important;
 }
-
-html[data-theme="orange-black"] .to-purple-600,
-html[data-theme="orange-black"] .to-indigo-600 {
-  --tw-gradient-to: #f97316 !important;
+html[data-theme="orange-black"] .bg-red-600 {
+  background-color: #c2410c !important;
+}
+html[data-theme="orange-black"] .bg-amber-500,
+html[data-theme="orange-black"] .bg-amber-400,
+html[data-theme="orange-black"] .bg-emerald-500,
+html[data-theme="orange-black"] .bg-emerald-400,
+html[data-theme="orange-black"] .bg-teal-400,
+html[data-theme="orange-black"] .bg-orange-500,
+html[data-theme="orange-black"] .bg-red-400,
+html[data-theme="orange-black"] .bg-red-500\/80 {
+  background-color: #f97316 !important;
 }
 
-html[data-theme="orange-black"] .text-indigo-400,
-html[data-theme="orange-black"] .text-indigo-300,
-html[data-theme="orange-black"] .text-purple-400,
-html[data-theme="orange-black"] .text-purple-300 {
-  color: #fb923c !important;
+/* Hover States Stay Crisp Bright Ember */
+html[data-theme="orange-black"] [class*="hover:bg-"]:hover {
+  background-color: #f97316 !important;
+}
+html[data-theme="orange-black"] [class*="hover:bg-[#"]:hover,
+html[data-theme="orange-black"] [class*="hover:bg-red-950"]:hover,
+html[data-theme="orange-black"] [class*="hover:bg-indigo-500/"]:hover,
+html[data-theme="orange-black"] [class*="hover:bg-emerald-500/"]:hover,
+html[data-theme="orange-black"] [class*="hover:bg-cyan-500/"]:hover,
+html[data-theme="orange-black"] [class*="hover:bg-amber-500/"]:hover,
+html[data-theme="orange-black"] [class*="hover:bg-red-500/"]:hover {
+  background-color: rgba(249, 115, 22, 0.2) !important;
 }
 
-html[data-theme="orange-black"] .bg-indigo-500\/15,
-html[data-theme="orange-black"] .bg-indigo-500\/20,
-html[data-theme="orange-black"] .bg-purple-500\/20 {
-  background-color: rgba(249, 115, 22, 0.16) !important;
+/* Soft Translucent Tints & 950 Banner Backgrounds -> Deep Orange-Black Tint */
+html[data-theme="orange-black"] :is(
+  .bg-indigo-500\/10, .bg-indigo-500\/15, .bg-indigo-500\/20,
+  .bg-indigo-600\/10, .bg-indigo-600\/15, .bg-indigo-600\/20, .bg-indigo-600\/25,
+  .bg-purple-500\/10, .bg-purple-500\/15, .bg-purple-500\/20, .bg-purple-600\/20,
+  .bg-cyan-500\/10, .bg-cyan-500\/15, .bg-cyan-500\/20, .bg-cyan-600\/20,
+  .bg-teal-500\/10, .bg-teal-500\/15, .bg-teal-500\/20,
+  .bg-emerald-500\/10, .bg-emerald-500\/15, .bg-emerald-500\/20, .bg-emerald-600\/20,
+  .bg-amber-500\/5, .bg-amber-500\/10, .bg-amber-500\/15, .bg-amber-500\/20,
+  .bg-orange-500\/15, .bg-orange-500\/20,
+  .bg-rose-500\/15, .bg-sky-500\/15, .bg-sky-500\/20,
+  .bg-yellow-500\/20
+) {
+  background-color: rgba(249, 115, 22, 0.14) !important;
+}
+html[data-theme="orange-black"] :is(
+  .bg-red-500\/10, .bg-red-500\/15, .bg-red-500\/20
+) {
+  background-color: rgba(234, 88, 12, 0.18) !important;
+}
+html[data-theme="orange-black"] :is(
+  .bg-indigo-950\/40, .bg-emerald-950\/30, .bg-emerald-950\/35, .bg-emerald-950\/40, .bg-emerald-950\/60,
+  .bg-amber-950\/30, .bg-amber-950\/40, .bg-amber-950\/50, .bg-amber-950\/90,
+  .bg-red-950\/20, .bg-red-950\/30, .bg-red-950\/40, .bg-red-950\/50, .bg-red-950\/60,
+  .bg-indigo-600\/80, .bg-purple-600\/80
+) {
+  background-color: rgba(67, 20, 7, 0.55) !important;
 }
 
-html[data-theme="orange-black"] .border-indigo-500\/40,
-html[data-theme="orange-black"] .border-indigo-500\/30,
-html[data-theme="orange-black"] .border-purple-500\/30 {
-  border-color: rgba(249, 115, 22, 0.4) !important;
+/* All Colored Accent Borders -> Orange Borders */
+html[data-theme="orange-black"] :is(
+  [class*="border-indigo-"], [class*="border-purple-"], [class*="border-violet-"],
+  [class*="border-fuchsia-"], [class*="border-pink-"], [class*="border-cyan-"],
+  [class*="border-sky-"], [class*="border-blue-"], [class*="border-teal-"],
+  [class*="border-emerald-"], [class*="border-green-"], [class*="border-amber-"],
+  [class*="border-yellow-"], [class*="border-orange-"], [class*="border-red-"],
+  [class*="border-rose-"]
+) {
+  border-color: rgba(249, 115, 22, 0.42) !important;
+}
+html[data-theme="orange-black"] :is(.border-indigo-400, .border-cyan-400, .border-emerald-400, .border-purple-400, .border-amber-400) {
+  border-color: #f97316 !important;
+}
+
+/* All Colored Accent Text -> Rich Orange Spectrum */
+html[data-theme="orange-black"] :is(
+  [class*="text-indigo-2"], [class*="text-indigo-3"],
+  [class*="text-purple-2"], [class*="text-purple-3"],
+  [class*="text-cyan-2"], [class*="text-cyan-3"],
+  [class*="text-teal-3"],
+  [class*="text-emerald-2"], [class*="text-emerald-3"],
+  [class*="text-sky-2"], [class*="text-sky-3"],
+  [class*="text-amber-2"], [class*="text-amber-3"],
+  [class*="text-yellow-2"], [class*="text-yellow-3"],
+  [class*="text-rose-2"], [class*="text-rose-3"],
+  [class*="text-red-1"], [class*="text-red-2"], [class*="text-red-3"],
+  [class*="text-orange-2"], [class*="text-orange-3"]
+) {
+  color: #fdba74 !important;
+}
+html[data-theme="orange-black"] :is(
+  .text-indigo-400, .text-purple-400, .text-cyan-400, .text-teal-400,
+  .text-emerald-400, .text-emerald-500\/50, .text-amber-400,
+  .text-red-400, .text-rose-400, .text-orange-400, .text-sky-400
+) {
+  color: #f97316 !important;
+}
+
+/* All Progress Bars, Gradients & Button Fades -> Molten Orange Gradient */
+html[data-theme="orange-black"] :is(
+  .from-indigo-600, .from-indigo-500, .from-emerald-600, .from-emerald-500,
+  .from-cyan-500, .from-teal-600, .from-teal-400, .from-purple-600,
+  .from-purple-500\/80, .from-red-600, .from-red-500, .from-amber-500,
+  .from-amber-700, .from-slate-500, .from-slate-400
+) {
+  --tw-gradient-from: #c2410c !important;
+}
+html[data-theme="orange-black"] :is(
+  .from-indigo-950\/50, .from-purple-950\/40, .from-amber-950\/35,
+  .from-indigo-500\/20, .from-teal-500\/20
+) {
+  --tw-gradient-from: rgba(67, 20, 7, 0.45) !important;
+}
+html[data-theme="orange-black"] :is(
+  .via-purple-600, .via-purple-500, .via-amber-500, .via-amber-400,
+  .via-teal-400, .via-orange-500, .via-yellow-400, .via-sky-300,
+  .via-emerald-400, .via-blue-400, .via-fuchsia-500, .via-rose-500,
+  .via-zinc-300, .via-indigo-200
+) {
+  --tw-gradient-via: #f97316 !important;
+}
+html[data-theme="orange-black"] :is(
+  .to-indigo-700, .to-indigo-600, .to-indigo-500, .to-purple-600,
+  .to-cyan-600, .to-cyan-400, .to-cyan-300, .to-emerald-500,
+  .to-emerald-400, .to-teal-600, .to-teal-500, .to-teal-300,
+  .to-amber-400, .to-amber-300, .to-orange-600, .to-orange-500,
+  .to-yellow-500, .to-yellow-300, .to-green-300, .to-pink-400\/80,
+  .to-pink-400, .to-rose-500, .to-slate-400
+) {
+  --tw-gradient-to: #fb923c !important;
+}
+html[data-theme="orange-black"] :is(
+  .to-indigo-950\/40, .to-purple-950\/40, .to-rose-950\/35,
+  .to-cyan-500\/20, .to-indigo-500\/20, .to-purple-600\/30
+) {
+  --tw-gradient-to: rgba(28, 10, 2, 0.55) !important;
+}
+
+/* Focus Rings & Colored Shadows */
+html[data-theme="orange-black"] :is(.ring-indigo-300\/60, .ring-cyan-300\/60) {
+  --tw-ring-color: rgba(249, 115, 22, 0.7) !important;
+}
+html[data-theme="orange-black"] [class*="shadow-"] {
+  --tw-shadow-color: rgba(249, 115, 22, 0.24) !important;
+}
+html[data-theme="orange-black"] .glow-gold,
+html[data-theme="orange-black"] .glow-purple,
+html[data-theme="orange-black"] .glow-cyan,
+html[data-theme="orange-black"] .glow-emerald {
+  box-shadow: 0 0 22px rgba(249, 115, 22, 0.32) !important;
+}
+html[data-theme="orange-black"] ::selection {
+  background-color: #ea580c !important;
+  color: #000000 !important;
 }
 
 html[data-theme="emerald-matrix"] .bg-\[\#090b10\],
