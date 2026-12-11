@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { useTaskify } from '@/lib/taskify-context'
+import { useTaskify, useTaskifyTimers } from '@/lib/taskify-context'
 import { Gamepad2, PlusCircle, XCircle, ShieldCheck } from 'lucide-react'
 import { TopUpModal } from '@/components/modals/TopUpModal'
 import { CancelSessionModal } from '@/components/modals/CancelSessionModal'
@@ -19,7 +19,8 @@ function formatClock(totalSecs: number): string {
 }
 
 export function ActiveTimerWidget() {
-  const { activeSession, remainingSeconds, isSessionRunning } = useTaskify()
+  const { activeSession, isSessionRunning } = useTaskify()
+  const { remainingSeconds } = useTaskifyTimers()
   const [isTopUpOpen, setIsTopUpOpen] = useState(false)
   const [isCancelOpen, setIsCancelOpen] = useState(false)
 

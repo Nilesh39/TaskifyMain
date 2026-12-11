@@ -2,6 +2,7 @@
 
 import React, { useState, Suspense } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { createClient, formatAuthError } from '@/lib/supabase/client'
 import {
   ShieldCheck,
@@ -21,6 +22,7 @@ function SignupForm() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
+  const router = useRouter()
   const supabase = createClient()
 
   const handleEmailSignUp = async (e: React.FormEvent) => {
@@ -59,7 +61,8 @@ function SignupForm() {
       if (data.session) {
         // Direct session created (auto-confirm enabled)
         setSuccessMsg('Account registered! Entering Taskify...')
-        window.location.assign('/')
+        router.push('/')
+        router.refresh()
         return
       } else {
         // Confirmation email sent

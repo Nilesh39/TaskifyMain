@@ -49,6 +49,7 @@ export default async function HomePage() {
           .select('*')
           .eq('user_id', user.id)
           .gte('scheduled_date', windowStartStr)
+          .order('scheduled_date', { ascending: true })
           .order('created_at', { ascending: false }),
         supabase
           .from('daily_stats')

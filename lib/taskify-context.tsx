@@ -6,6 +6,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
   ReactNode,
 } from 'react'
@@ -92,7 +93,6 @@ interface TaskifyContextType {
   todayStats: DailyStat | null
   inventory: InventoryItem[]
   activeSession: ActiveSession | null
-  remainingSeconds: number
   isSessionRunning: boolean
   ledger: LedgerEntry[]
   userEmail?: string
@@ -134,7 +134,6 @@ interface TaskifyContextType {
   cancelSession: (sessionId: string) => Promise<{ refundPoints: number }>
   claimDailyBonus: () => Promise<void>
   restSession: ActiveRestSession | null
-  restRemainingSeconds: number
   restState: RestState
   startRestBreak: (minutes: number, label?: string) => void
   stopRestBreak: () => void
@@ -154,10 +153,25 @@ interface TaskifyContextType {
 
 const TaskifyContext = createContext<TaskifyContextType | undefined>(undefined)
 
+interface TaskifyTimerContextType {
+  remainingSeconds: number
+  restRemainingSeconds: number
+}
+
+const TaskifyTimerContext = createContext<TaskifyTimerContextType | undefined>(undefined)
+
 export function useTaskify() {
   const context = useContext(TaskifyContext)
   if (!context) {
     throw new Error('useTaskify must be used within a TaskifyProvider')
+  }
+  return context
+}
+
+export function useTaskifyTimers() {
+  const context = useContext(TaskifyTimerContext)
+  if (!context) {
+    throw new Error('useTaskifyTimers must be used within a TaskifyProvider')
   }
   return context
 }
@@ -183,7 +197,7 @@ export function TaskifyProvider({
   initialLedger = [],
   userEmail,
 }: TaskifyProviderProps) {
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
 
   const [profile, setProfile] = useState<Profile | null>(initialProfile)
   const [tasks, setTasks] = useState<Task[]>(initialTasks)
@@ -193,14 +207,8 @@ export function TaskifyProvider({
   const [ledger, setLedger] = useState<LedgerEntry[]>(initialLedger)
   const [currentUserEmail, setCurrentUserEmail] = useState<string | undefined>(userEmail)
 
-  // Timer state
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(() => {
-    if (initialActiveSession && initialActiveSession.status === 'running') {
-      const endsAtMs = new Date(initialActiveSession.ends_at).getTime()
-      return Math.max(0, Math.floor((endsAtMs - Date.now()) / 1000))
-    }
-    return 0
-  })
+  // Timer state (initialized deterministically at 0 to prevent SSR hydration drift; synced immediately on mount)
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(false)
   const [notificationPermission, setNotificationPermission] =
@@ -241,10 +249,21 @@ export function TaskifyProvider({
   const hasInitialSSRDataRef = useRef<boolean>(Boolean(initialProfile))
   const broadcastRef = useRef<BroadcastChannel | null>(null)
   const isRefreshingRef = useRef<boolean>(false)
+  const isSyncingSessionRef = useRef<boolean>(false)
+  const lastSyncAtRef = useRef<number>(0)
+  const cachedUserIdRef = useRef<string | null>(
+    initialProfile?.id && initialProfile.id !== 'unauthenticated' ? initialProfile.id : null
+  )
 
   useEffect(() => {
     activeSessionRef.current = activeSession
   }, [activeSession])
+
+  useEffect(() => {
+    if (profile?.id && profile.id !== 'unauthenticated') {
+      cachedUserIdRef.current = profile.id
+    }
+  }, [profile?.id])
 
   const notifyOtherTabs = useCallback(() => {
     try {
@@ -267,8 +286,10 @@ export function TaskifyProvider({
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
-  // Sync session and server time (stable callback — uses ref so state changes never re-trigger mount effects)
+  // Sync session and server time (stable callback — uses refs so duplicate ticks never overlap)
   const syncActiveSession = useCallback(async () => {
+    if (isSyncingSessionRef.current) return
+    isSyncingSessionRef.current = true
     try {
       const res = await fetch('/api/sessions/active', { cache: 'no-store' })
       if (!res.ok) return
@@ -303,10 +324,12 @@ export function TaskifyProvider({
       }
     } catch (err) {
       console.warn('Session sync error:', err)
+    } finally {
+      isSyncingSessionRef.current = false
     }
   }, [addToast])
 
-  // Full data refresh (parallelized for single round-trip latency)
+  // Full data refresh (parallelized for single round-trip latency; avoids redundant auth.getUser() HTTPS calls)
   const refreshData = useCallback(
     async (options?: { broadcast?: boolean; silent?: boolean }) => {
       if (isRefreshingRef.current) return
@@ -316,37 +339,42 @@ export function TaskifyProvider({
       }
 
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser()
-        if (!user) return
-        setCurrentUserEmail(user.email)
+        let uid = cachedUserIdRef.current
+        if (!uid) {
+          const {
+            data: { user },
+          } = await supabase.auth.getUser()
+          if (!user) return
+          uid = user.id
+          cachedUserIdRef.current = uid
+          setCurrentUserEmail(user.email)
+        }
 
         const windowStart = addDaysToDateString(getLocalTodayDateString(), -45)
         const [profileRes, tasksRes, statsRes, invRes, ledgerRes] = await Promise.all([
-          supabase.from('profiles').select('*').eq('id', user.id).single(),
+          supabase.from('profiles').select('*').eq('id', uid).single(),
           supabase
             .from('tasks')
             .select('*')
-            .eq('user_id', user.id)
+            .eq('user_id', uid)
             .gte('scheduled_date', windowStart)
             .order('scheduled_date', { ascending: true })
             .order('created_at', { ascending: false }),
           supabase
             .from('daily_stats')
             .select('*')
-            .eq('user_id', user.id)
+            .eq('user_id', uid)
             .order('stat_date', { ascending: false })
             .limit(60),
           supabase
             .from('inventory')
             .select('*')
-            .eq('user_id', user.id)
+            .eq('user_id', uid)
             .order('created_at', { ascending: false }),
           supabase
             .from('wallet_ledger')
             .select('*')
-            .eq('user_id', user.id)
+            .eq('user_id', uid)
             .order('created_at', { ascending: false })
             .limit(25),
           syncActiveSession(),
@@ -358,6 +386,7 @@ export function TaskifyProvider({
         if (invRes.data) setInventory(invRes.data)
         if (ledgerRes.data) setLedger(ledgerRes.data)
 
+        lastSyncAtRef.current = Date.now()
         setDataVersion((v) => v + 1)
         setLiveStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'live')
 
@@ -441,6 +470,8 @@ export function TaskifyProvider({
       if (!hasInitialSSRDataRef.current) {
         void refreshData()
       } else if (activeSessionRef.current?.status === 'running') {
+        const endsAtMs = new Date(activeSessionRef.current.ends_at).getTime()
+        setRemainingSeconds(Math.max(0, Math.floor((endsAtMs - Date.now()) / 1000)))
         void syncActiveSession()
       }
     })
@@ -485,7 +516,7 @@ export function TaskifyProvider({
       if (document.visibilityState === 'visible' && navigator.onLine) {
         refreshData({ silent: true })
       }
-    }, 20000)
+    }, 90000)
 
     return () => {
       window.removeEventListener('online', handleOnline)
@@ -708,17 +739,20 @@ export function TaskifyProvider({
     return () => clearInterval(timer)
   }, [restSession, addToast, refreshRestState])
 
-  // Visibility and focus listeners to re-sync with server clock
+  // Visibility and focus listeners to re-sync with server clock (throttled to prevent 3x request bursts)
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        syncActiveSession()
-        refreshData({ silent: true })
+        if (Date.now() - lastSyncAtRef.current >= 4000) {
+          void refreshData({ silent: true })
+        }
       }
     }
 
     const handleFocus = () => {
-      syncActiveSession()
+      if (Date.now() - lastSyncAtRef.current >= 4000 && !isRefreshingRef.current) {
+        void syncActiveSession()
+      }
     }
 
     document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -1011,9 +1045,13 @@ export function TaskifyProvider({
     )
 
     if (targetTask && profile) {
+      const debtAbsorbed = Math.min(
+        targetTask.points,
+        gamification.active_loan?.remaining_owed ?? 0
+      )
       setProfile({
         ...profile,
-        wallet_balance: profile.wallet_balance + targetTask.points,
+        wallet_balance: profile.wallet_balance + Math.max(0, targetTask.points - debtAbsorbed),
         lifetime_points: profile.lifetime_points + targetTask.points,
       })
 
@@ -1469,6 +1507,14 @@ export function TaskifyProvider({
   const effectiveRemainingSeconds = isSessionRunning ? remainingSeconds : 0
   const leagueProgress = getLeagueProgress(profile?.lifetime_points ?? 0)
 
+  const timerContextValue = useMemo(
+    () => ({
+      remainingSeconds: effectiveRemainingSeconds,
+      restRemainingSeconds,
+    }),
+    [effectiveRemainingSeconds, restRemainingSeconds]
+  )
+
   return (
     <TaskifyContext.Provider
       value={{
@@ -1478,7 +1524,6 @@ export function TaskifyProvider({
         todayStats,
         inventory,
         activeSession,
-        remainingSeconds: effectiveRemainingSeconds,
         isSessionRunning,
         ledger,
         userEmail: currentUserEmail,
@@ -1504,7 +1549,6 @@ export function TaskifyProvider({
         cancelSession,
         claimDailyBonus,
         restSession,
-        restRemainingSeconds,
         restState,
         startRestBreak,
         stopRestBreak,
@@ -1522,7 +1566,9 @@ export function TaskifyProvider({
         setTheme,
       }}
     >
-      {children}
+      <TaskifyTimerContext.Provider value={timerContextValue}>
+        {children}
+      </TaskifyTimerContext.Provider>
     </TaskifyContext.Provider>
   )
 }

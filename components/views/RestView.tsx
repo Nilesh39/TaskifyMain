@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { useTaskify } from '@/lib/taskify-context'
+import { useTaskify, useTaskifyTimers } from '@/lib/taskify-context'
 import {
   getBoxBreathingPhase,
   RECOVERY_CHECKLIST,
@@ -32,7 +32,6 @@ export function RestView() {
   const {
     profile,
     restSession,
-    restRemainingSeconds,
     restState,
     startRestBreak,
     stopRestBreak,
@@ -40,6 +39,7 @@ export function RestView() {
     activateRestDay,
     addToast,
   } = useTaskify()
+  const { restRemainingSeconds } = useTaskifyTimers()
 
   const [customMinutes, setCustomMinutes] = useState<string>('12')
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set())

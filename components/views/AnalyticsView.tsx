@@ -66,9 +66,18 @@ export function AnalyticsView({
   const [monthlyData, setMonthlyData] = useState<MonthlyAnalyticsData | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const hasLoadedRef = useRef(false)
+  const monthCacheRef = useRef<Map<string, MonthlyAnalyticsData>>(new Map())
 
-  // Fetch monthly analytics from /api/analytics/monthly?month=YYYY-MM&local_date=YYYY-MM-DD
-  const fetchMonthlyAnalytics = useCallback(async (m: string) => {
+  // Fetch monthly analytics with client cache keyed by month + dataVersion
+  const fetchMonthlyAnalytics = useCallback(async (m: string, version: number) => {
+    const cacheKey = `${m}_${version}`
+    const cached = monthCacheRef.current.get(cacheKey)
+    if (cached) {
+      setMonthlyData(cached)
+      setLoading(false)
+      hasLoadedRef.current = true
+      return
+    }
     try {
       const localDate = getLocalTodayDateString()
       const res = await fetch(
@@ -76,7 +85,8 @@ export function AnalyticsView({
         { cache: 'no-store' }
       )
       if (res.ok) {
-        const json = await res.json()
+        const json = (await res.json()) as MonthlyAnalyticsData
+        monthCacheRef.current.set(cacheKey, json)
         setMonthlyData(json)
         hasLoadedRef.current = true
       }
@@ -91,7 +101,7 @@ export function AnalyticsView({
     let active = true
     void Promise.resolve().then(() => {
       if (active) {
-        void fetchMonthlyAnalytics(selectedMonth)
+        void fetchMonthlyAnalytics(selectedMonth, dataVersion)
       }
     })
     return () => {

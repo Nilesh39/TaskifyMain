@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react'
-import { useTaskify } from '@/lib/taskify-context'
+import { useTaskify, useTaskifyTimers } from '@/lib/taskify-context'
 import { getBoxBreathingPhase } from '@/lib/rest-timer'
 import { Wind, Square, Coffee } from 'lucide-react'
 
@@ -12,7 +12,8 @@ function formatRestClock(secs: number): string {
 }
 
 export function ActiveRestWidget() {
-  const { restSession, restRemainingSeconds, stopRestBreak } = useTaskify()
+  const { restSession, stopRestBreak } = useTaskify()
+  const { restRemainingSeconds } = useTaskifyTimers()
 
   if (!restSession || restRemainingSeconds <= 0) return null
 

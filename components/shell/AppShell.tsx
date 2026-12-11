@@ -1,26 +1,102 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Database } from '@/types/database.types'
-import { TaskifyProvider, useTaskify } from '@/lib/taskify-context'
+import { TaskifyProvider, useTaskify, useTaskifyTimers } from '@/lib/taskify-context'
 import { usePwaInstall } from '@/lib/use-pwa-install'
 import { BottomNav, NavTab } from './BottomNav'
 import { DesktopSidebar } from './DesktopSidebar'
 import { HomeView } from '../views/HomeView'
-import { CalendarView } from '../views/CalendarView'
-import { StoreView } from '../views/StoreView'
-import { AnalyticsView } from '../views/AnalyticsView'
-import { LockingAppsView } from '../views/LockingAppsView'
-import { ProfileView } from '../views/ProfileView'
-import { RestView } from '../views/RestView'
 import { ActiveTimerWidget } from '../timer/ActiveTimerWidget'
 import { ActiveRestWidget } from '../timer/ActiveRestWidget'
 import { ToastContainer } from '../notifications/ToastContainer'
 import { Gamepad2, Coins, Plus, Calendar as CalendarIcon, WifiOff, Bell, BellOff, Coffee, Palette } from 'lucide-react'
 import { TaskModal } from '../modals/TaskModal'
 import { ThemePickerModal } from '../theme/ThemeSelector'
+
+function ViewSkeleton() {
+  return (
+    <div className="space-y-4 py-2 animate-pulse">
+      <div className="h-28 rounded-2xl bg-[#111522] border border-[#1e263d]" />
+      <div className="h-44 rounded-2xl bg-[#111522] border border-[#1e263d]" />
+    </div>
+  )
+}
+
+const CalendarView = dynamic(
+  () => import('../views/CalendarView').then((m) => m.CalendarView),
+  { ssr: false, loading: () => <ViewSkeleton /> }
+)
+const StoreView = dynamic(
+  () => import('../views/StoreView').then((m) => m.StoreView),
+  { ssr: false, loading: () => <ViewSkeleton /> }
+)
+const AnalyticsView = dynamic(
+  () => import('../views/AnalyticsView').then((m) => m.AnalyticsView),
+  { ssr: false, loading: () => <ViewSkeleton /> }
+)
+const LockingAppsView = dynamic(
+  () => import('../views/LockingAppsView').then((m) => m.LockingAppsView),
+  { ssr: false, loading: () => <ViewSkeleton /> }
+)
+const ProfileView = dynamic(
+  () => import('../views/ProfileView').then((m) => m.ProfileView),
+  { ssr: false, loading: () => <ViewSkeleton /> }
+)
+const RestView = dynamic(
+  () => import('../views/RestView').then((m) => m.RestView),
+  { ssr: false, loading: () => <ViewSkeleton /> }
+)
+
+function RestHeaderButton({
+  variant,
+  isActive,
+  onClick,
+}: {
+  variant: 'mobile' | 'desktop'
+  isActive: boolean
+  onClick: () => void
+}) {
+  const { restRemainingSeconds } = useTaskifyTimers()
+  const isResting = restRemainingSeconds > 0
+
+  if (variant === 'mobile') {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={`p-1.5 rounded-xl border transition active:scale-95 ${
+          isActive || isResting
+            ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+            : 'bg-[#121624] border-[#1e263d] text-slate-300 hover:text-teal-300'
+        }`}
+        title="Rest & Recovery Lounge"
+        aria-label="Open Rest and Recovery"
+      >
+        <Coffee className="w-4 h-4" />
+      </button>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition active:scale-95 ${
+        isActive || isResting
+          ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+          : 'bg-[#121624] hover:bg-[#171d30] border-[#1e263d] text-slate-300 hover:text-teal-300'
+      }`}
+      title="Open Rest & Recovery Lounge (Shortcut: R)"
+    >
+      <Coffee className="w-3.5 h-3.5 text-teal-300" />
+      <span>{isResting ? 'Resting' : 'Rest'}</span>
+    </button>
+  )
+}
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 type Task = Database['public']['Tables']['tasks']['Row']
@@ -86,16 +162,21 @@ function InnerAppShell() {
     notificationsEnabled,
     notificationPermission,
     toggleNotifications,
-    restRemainingSeconds,
     leagueProgress,
     addToast,
   } = useTaskify()
   const { canPromptInstall, isInstalled, isIos, triggerInstall } = usePwaInstall()
 
-  const [activeTab, setActiveTab] = useState<NavTab>('home')
+  const [activeTab, setActiveTabState] = useState<NavTab>('home')
+  const [visitedTabs, setVisitedTabs] = useState<NavTab[]>(['home'])
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false)
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false)
   const [isOnline, setIsOnline] = useState<boolean>(true)
+
+  const setActiveTab = useCallback((tab: NavTab) => {
+    setActiveTabState(tab)
+    setVisitedTabs((prev) => (prev.includes(tab) ? prev : [...prev, tab]))
+  }, [])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -149,7 +230,7 @@ function InnerAppShell() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [setActiveTab])
 
   const handleInstallApp = async () => {
     const outcome = await triggerInstall()
@@ -252,19 +333,11 @@ function InnerAppShell() {
                   <Palette className="w-4 h-4" />
                 </button>
 
-                <button
-                  type="button"
+                <RestHeaderButton
+                  variant="mobile"
+                  isActive={activeTab === 'rest'}
                   onClick={() => setActiveTab('rest')}
-                  className={`p-1.5 rounded-xl border transition active:scale-95 ${
-                    activeTab === 'rest' || restRemainingSeconds > 0
-                      ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
-                      : 'bg-[#121624] border-[#1e263d] text-slate-300 hover:text-teal-300'
-                  }`}
-                  title="Rest & Recovery Lounge"
-                  aria-label="Open Rest and Recovery"
-                >
-                  <Coffee className="w-4 h-4" />
-                </button>
+                />
 
                 <button
                   type="button"
@@ -357,19 +430,11 @@ function InnerAppShell() {
                 <span>Theme</span>
               </button>
 
-              <button
-                type="button"
+              <RestHeaderButton
+                variant="desktop"
+                isActive={activeTab === 'rest'}
                 onClick={() => setActiveTab('rest')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition active:scale-95 ${
-                  activeTab === 'rest' || restRemainingSeconds > 0
-                    ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
-                    : 'bg-[#121624] hover:bg-[#171d30] border-[#1e263d] text-slate-300 hover:text-teal-300'
-                }`}
-                title="Open Rest & Recovery Lounge (Shortcut: R)"
-              >
-                <Coffee className="w-3.5 h-3.5 text-teal-300" />
-                <span>{restRemainingSeconds > 0 ? 'Resting' : 'Rest'}</span>
-              </button>
+              />
 
               <button
                 type="button"
@@ -441,34 +506,56 @@ function InnerAppShell() {
           )}
         </div>
 
-        {/* Main View Container (Mobile/Tablet: max-w-2xl centered | Laptop: max-w-6xl wide command grid) */}
+        {/* Main View Container (Lazy-loaded once visited; kept mounted so Focus timers & tab state persist) */}
         <main className="flex-1 w-full max-w-2xl lg:max-w-6xl mx-auto px-4 lg:px-8 pt-4 lg:py-6">
-          {activeTab === 'home' && <HomeView />}
+          <div className={activeTab === 'home' ? 'block' : 'hidden'}>
+            <HomeView />
+          </div>
 
-          {activeTab === 'calendar' && <CalendarView />}
-
-          {activeTab === 'store' && <StoreView />}
-
-          {activeTab === 'rest' && <RestView />}
-
-          {activeTab === 'analytics' && (
-            <AnalyticsView
-              profile={profile}
-              dailyStats={dailyStats}
-              tasks={tasks}
-              inventory={inventory}
-            />
+          {visitedTabs.includes('calendar') && (
+            <div className={activeTab === 'calendar' ? 'block' : 'hidden'}>
+              <CalendarView />
+            </div>
           )}
 
-          {activeTab === 'locking-apps' && <LockingAppsView />}
+          {visitedTabs.includes('store') && (
+            <div className={activeTab === 'store' ? 'block' : 'hidden'}>
+              <StoreView />
+            </div>
+          )}
 
-          {activeTab === 'profile' && (
-            <ProfileView
-              profile={profile}
-              userEmail={userEmail}
-              ledger={ledger}
-              onSignOut={handleSignOut}
-            />
+          {visitedTabs.includes('rest') && (
+            <div className={activeTab === 'rest' ? 'block' : 'hidden'}>
+              <RestView />
+            </div>
+          )}
+
+          {visitedTabs.includes('analytics') && (
+            <div className={activeTab === 'analytics' ? 'block' : 'hidden'}>
+              <AnalyticsView
+                profile={profile}
+                dailyStats={dailyStats}
+                tasks={tasks}
+                inventory={inventory}
+              />
+            </div>
+          )}
+
+          {visitedTabs.includes('locking-apps') && (
+            <div className={activeTab === 'locking-apps' ? 'block' : 'hidden'}>
+              <LockingAppsView />
+            </div>
+          )}
+
+          {visitedTabs.includes('profile') && (
+            <div className={activeTab === 'profile' ? 'block' : 'hidden'}>
+              <ProfileView
+                profile={profile}
+                userEmail={userEmail}
+                ledger={ledger}
+                onSignOut={handleSignOut}
+              />
+            </div>
           )}
         </main>
       </div>

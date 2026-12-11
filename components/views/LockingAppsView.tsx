@@ -23,7 +23,7 @@ import {
   ExternalLink,
   ShieldAlert,
 } from 'lucide-react'
-import { useTaskify } from '@/lib/taskify-context'
+import { useTaskify, useTaskifyTimers } from '@/lib/taskify-context'
 import {
   ANDROID_APP_PRESETS,
   ANDROID_PACKAGE_REGEX,
@@ -41,7 +41,8 @@ const PREVIEW_APPS = [
 const STORAGE_KEY = 'taskify_locking_apps_notified'
 
 export function LockingAppsView() {
-  const { addToast, isSessionRunning, remainingSeconds, todayStats } = useTaskify()
+  const { addToast, isSessionRunning, todayStats } = useTaskify()
+  const { remainingSeconds } = useTaskifyTimers()
 
   const [isAndroid, setIsAndroid] = useState(false)
   const [notified, setNotified] = useState(false)
